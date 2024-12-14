@@ -23,9 +23,9 @@
      inkscape:pagecheckerboard="0"
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
-     inkscape:zoom="0.6444926"
-     inkscape:cx="1010.0969"
-     inkscape:cy="775.0283"
+     inkscape:zoom="0.52429678"
+     inkscape:cx="893.57787"
+     inkscape:cy="694.26327"
      inkscape:window-width="1504"
      inkscape:window-height="955"
      inkscape:window-x="0"
@@ -171,11 +171,6 @@
          style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:1"
          x="304.15262"
          y="231.63869">Time (Sample Rate)</tspan></text>
-    <path
-       style="fill:#000000;fill-opacity:1;stroke:#b3b3b3;stroke-width:0.600001;stroke-dasharray:1.2, 0.600001;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
-       d="m 217.66131,46.520242 0.14851,172.509378"
-       id="path20"
-       sodipodi:nodetypes="cc" />
     <text
        xml:space="preserve"
        style="font-size:7.5515px;line-height:0.9;font-family:Comic;-inkscape-font-specification:Comic;letter-spacing:0px;word-spacing:-0.00264583px;fill:#008080;fill-opacity:1;stroke:none;stroke-width:1;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
@@ -219,19 +214,6 @@
        d="m 94.649057,46.520242 0.14851,172.509378"
        id="path26"
        sodipodi:nodetypes="cc" />
-    <g
-       id="g28"
-       style="stroke:#ff00ff;stroke-width:2.14235;stroke-opacity:1"
-       transform="matrix(0.46677695,0,0,0.46677696,94.721351,114.75609)">
-      <path
-         style="fill:#ff00ff;fill-opacity:1;stroke:#ff00ff;stroke-width:2.14235;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
-         d="m 184.31717,42.147389 11.08007,11.080073"
-         id="path27" />
-      <path
-         style="fill:#ff00ff;fill-opacity:1;stroke:#ff00ff;stroke-width:2.14235;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
-         d="m 184.31717,53.227461 11.08007,-11.08007"
-         id="path28" />
-    </g>
     <text
        xml:space="preserve"
        style="font-size:7.5515px;line-height:0.9;font-family:Comic;-inkscape-font-specification:Comic;letter-spacing:0px;word-spacing:-0.00264583px;fill:#ff00ff;fill-opacity:1;stroke:none;stroke-width:1;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
@@ -242,7 +224,7 @@
          id="tspan28"
          style="fill:#ff00ff;fill-opacity:1;stroke:none;stroke-width:1"
          x="187.77382"
-         y="139.66867">BeatJump</tspan></text>
+         y="139.66867" /></text>
     <path
        style="fill:#000000;fill-opacity:1;stroke:#b3b3b3;stroke-width:0.600001;stroke-dasharray:1.2, 0.600001;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
        d="m 183.2682,46.520242 0.14851,172.509378"
@@ -275,7 +257,7 @@
        sodipodi:nodetypes="cc" />
     <path
        style="fill:#32e539;fill-opacity:1;stroke:#32e539;stroke-width:0.600001;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker-end:url(#Triangle);paint-order:markers fill stroke"
-       d="m 215.02053,244.97237 48.92761,-0.053"
+       d="m 215.02053,244.97237 26.84888,-0.053"
        id="path35"
        sodipodi:nodetypes="cc" />
     <path
@@ -364,7 +346,7 @@
          style="fill:#32e539;fill-opacity:1;stroke:none;stroke-width:1"
          x="266.8295"
          y="242.7643"
-         id="tspan44">Slice6</tspan></text>
+         id="tspan44">Slice7</tspan></text>
     <text
        xml:space="preserve"
        style="font-size:7.5515px;line-height:0.9;font-family:Comic;-inkscape-font-specification:Comic;letter-spacing:0px;word-spacing:-0.00264583px;fill:#d40000;fill-opacity:1;stroke:none;stroke-width:0.600001;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
@@ -450,7 +432,7 @@
          id="tspan6"
          style="fill:#008080;fill-opacity:1;stroke:none;stroke-width:1"
          x="183.2668"
-         y="165.81882">CrossFade to Declick</tspan></text>
+         y="165.81882">Ramping(BeatJump, RampingType::BounceDown)</tspan></text>
     <path
        style="fill:#000000;fill-opacity:1;stroke:#b3b3b3;stroke-width:0.600001;stroke-dasharray:1.2, 0.600001;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
        d="m 307.40311,46.520242 0.14851,172.509378"
@@ -466,12 +448,81 @@
          style="fill:#32e539;fill-opacity:1;stroke:none;stroke-width:1"
          x="312.18723"
          y="242.7643"
-         id="tspan25">Slice7</tspan></text>
+         id="tspan25">Slice8</tspan></text>
     <path
        style="fill:#32e539;fill-opacity:1;stroke:#32e539;stroke-width:0.600001;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker-end:url(#Triangle);paint-order:markers fill stroke"
        d="m 312.46079,244.97237 59.52163,0.20638"
        id="path37"
        sodipodi:nodetypes="cc" />
+    <text
+       xml:space="preserve"
+       style="font-size:7.5515px;line-height:0.9;font-family:Comic;-inkscape-font-specification:Comic;letter-spacing:0px;word-spacing:-0.00264583px;fill:#ff00ff;fill-opacity:1;stroke:none;stroke-width:1;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
+       x="217.29404"
+       y="165.81879"
+       id="text8"><tspan
+         sodipodi:role="line"
+         id="tspan8"
+         style="fill:#ff00ff;fill-opacity:1;stroke:none;stroke-width:1"
+         x="217.29404"
+         y="165.81879">BeatJump,</tspan></text>
+    <g
+       id="g28"
+       style="stroke:#ff00ff;stroke-width:2.14235;stroke-opacity:1"
+       transform="matrix(0.46677695,0,0,0.46677696,175.62717,118.56868)">
+      <path
+         style="fill:#ff00ff;fill-opacity:1;stroke:#ff00ff;stroke-width:2.14235;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
+         d="m 184.31717,42.147389 11.08007,11.080073"
+         id="path27" />
+      <path
+         style="fill:#ff00ff;fill-opacity:1;stroke:#ff00ff;stroke-width:2.14235;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
+         d="m 184.31717,53.227461 11.08007,-11.08007"
+         id="path28" />
+    </g>
+    <text
+       xml:space="preserve"
+       style="font-size:7.5515px;line-height:0.9;font-family:Comic;-inkscape-font-specification:Comic;letter-spacing:0px;word-spacing:-0.00264583px;fill:#ff00ff;fill-opacity:1;stroke:none;stroke-width:1;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
+       x="269.86029"
+       y="143.91403"
+       id="text9"><tspan
+         sodipodi:role="line"
+         id="tspan9"
+         style="fill:#ff00ff;fill-opacity:1;stroke:none;stroke-width:1"
+         x="269.86029"
+         y="143.91403">SetLoopSize</tspan></text>
+    <path
+       style="fill:#000000;fill-opacity:1;stroke:#b3b3b3;stroke-width:0.600001;stroke-dasharray:1.2, 0.600001;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
+       d="m 244.45739,51.48755 0.14851,172.50938"
+       id="path20"
+       sodipodi:nodetypes="cc" />
+    <g
+       id="g38"
+       style="stroke:#ff00ff;stroke-width:2.14235;stroke-opacity:1"
+       transform="matrix(0.46677695,0,0,0.46677696,155.53642,147.21838)">
+      <path
+         style="fill:#ff00ff;fill-opacity:1;stroke:#ff00ff;stroke-width:2.14235;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
+         d="m 184.31717,42.147389 11.08007,11.080073"
+         id="path23" />
+      <path
+         style="fill:#ff00ff;fill-opacity:1;stroke:#ff00ff;stroke-width:2.14235;stroke-linecap:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
+         d="m 184.31717,53.227461 11.08007,-11.08007"
+         id="path38" />
+    </g>
+    <path
+       style="fill:#32e539;fill-opacity:1;stroke:#32e539;stroke-width:0.600001;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker-end:url(#Triangle);paint-order:markers fill stroke"
+       d="m 244.00065,244.97237 20.06549,-0.0517"
+       id="path39"
+       sodipodi:nodetypes="cc" />
+    <text
+       xml:space="preserve"
+       style="font-size:7.5515px;line-height:0.9;font-family:Comic;-inkscape-font-specification:Comic;letter-spacing:0px;word-spacing:-0.00264583px;fill:#32e539;fill-opacity:1;stroke:none;stroke-width:1;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:markers fill stroke"
+       x="244.05806"
+       y="242.7643"
+       id="text40"><tspan
+         sodipodi:role="line"
+         style="fill:#32e539;fill-opacity:1;stroke:none;stroke-width:1"
+         x="244.05806"
+         y="242.7643"
+         id="tspan40">Slice6</tspan></text>
   </g>
   <g
      inkscape:groupmode="layer"
