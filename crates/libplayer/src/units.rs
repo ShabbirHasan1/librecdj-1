@@ -31,3 +31,47 @@ impl DerefMut for Bpm {
         &mut self.0
     }
 }
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct RelativeSampleTime(pub usize);
+
+impl From<usize> for RelativeSampleTime {
+    fn from(value: usize) -> Self {
+        Self(value)
+    }
+}
+
+impl Into<f32> for RelativeSampleTime {
+    fn into(self) -> f32 {
+        self.0 as f32
+    }
+}
+
+impl PartialOrd for RelativeSampleTime {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        PartialOrd::partial_cmp(&self.0, &other.0)
+    }
+}
+impl std::ops::Sub for RelativeSampleTime {
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        std::ops::Sub::sub(self.0, rhs.0).into()
+    }
+}
+
+impl std::ops::Div for RelativeSampleTime {
+    type Output = Self;
+
+    fn div(self, rhs: Self) -> Self::Output {
+        std::ops::Div::div(self.0, rhs.0).into()
+    }
+}
+
+impl std::ops::Mul for RelativeSampleTime {
+    type Output = Self;
+
+    fn mul(self, rhs: Self) -> Self::Output {
+        std::ops::Mul::mul(self.0, rhs.0).into()
+    }
+}

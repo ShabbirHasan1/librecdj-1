@@ -119,3 +119,4 @@ backtrace = "0.3"
 wavegen = "0.4.1"
 test-log = {version = "0.2.13", default-features = false, features = ["trace"]}
 chic = "1.2"
+pretty_assertions = "1.4.1"

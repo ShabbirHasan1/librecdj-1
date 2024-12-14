@@ -30,3 +30,4 @@ test-log.workspace = true
 wavegen.workspace = true
 assert_no_alloc.workspace = true
 tracing-subscriber.workspace = true
+pretty_assertions.workspace = true

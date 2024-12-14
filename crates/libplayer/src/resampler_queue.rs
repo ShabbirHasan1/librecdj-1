@@ -1,0 +1,401 @@
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
+use std::{cell::RefCell, ops::Range, sync::Arc};
+
+use crate::RelativeSampleTime;
+
+#[derive(Debug, PartialEq)]
+pub enum TimeQueue2Error {
+    InsertError(String),
+    Full,
+    Empty,
+}
+
+pub type Result<T> = std::result::Result<T, TimeQueue2Error>;
+
+#[derive(Debug, PartialEq, Clone)]
+pub struct Zone {
+    pub start: RelativeSampleTime,
+    pub end: RelativeSampleTime,
+    pub command: ZoneCommand,
+}
+impl Zone {
+    pub fn part(self, time_part: RelativeSampleTime) -> (Self, Self) {
+        assert!(time_part >= self.start);
+        assert!(time_part < self.end);
+        match self.command {
+            ZoneCommand::Tempo {
+                tempo_start,
+                tempo_end,
+                ramp,
+            } => {
+                // ZoneCommand::Tempo is always linear
+                // so we can linearly interpolate the tempo
+                let delta: f32 = (self.end - self.start).into();
+                let relative_part: f32 = (time_part - self.start).into();
+
+                let ratio: f32 = relative_part / delta;
+
+                let tempo_part = tempo_start * (1.0 + ratio);
+
+                let a = Zone {
+                    start: self.start,
+                    end: time_part,
+                    command: ZoneCommand::Tempo {
+                        tempo_start,
+                        tempo_end: tempo_part,
+                        ramp,
+                    },
+                };
+
+                let b = Zone {
+                    start: time_part,
+                    end: self.end,
+                    command: ZoneCommand::Tempo {
+                        tempo_start: tempo_part,
+                        tempo_end,
+                        ramp,
+                    },
+                };
+                (a, b)
+            }
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum ZoneCommand {
+    Tempo {
+        tempo_start: f32,
+        tempo_end: f32,
+        ramp: bool,
+    },
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub struct Singular {
+    start: RelativeSampleTime,
+    command: SingularCommand,
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum SingularCommand {
+    BeatJump(f32),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ZoneOrSingular {
+    Zone(Zone),
+    Singular(Singular),
+}
+
+impl From<Zone> for ZoneOrSingular {
+    fn from(value: Zone) -> Self {
+        Self::Zone(value)
+    }
+}
+
+impl From<Singular> for ZoneOrSingular {
+    fn from(value: Singular) -> Self {
+        Self::Singular(value)
+    }
+}
+
+pub struct TimeQueue2 {
+    pub singular_queue: Vec<Singular>,
+    pub zone_queue: Vec<Zone>,
+}
+
+impl TimeQueue2 {
+    pub fn new(size: usize) -> Self {
+        let mut time_queue = Self {
+            zone_queue: Vec::with_capacity(size),
+            singular_queue: Vec::with_capacity(size),
+        };
+        // Call reset so we insert the Zone 0 element
+        time_queue.clear();
+        time_queue
+    }
+
+    pub fn clear(&mut self) {
+        self.singular_queue.clear();
+        self.zone_queue.clear();
+    }
+
+    pub fn push(&mut self, item: ZoneOrSingular) {
+        match item {
+            ZoneOrSingular::Zone(zone) => {
+                //
+                self.zone_queue.push(zone);
+            }
+            ZoneOrSingular::Singular(singular) => {
+                //
+                self.singular_queue.push(singular)
+            }
+        }
+    }
+
+    pub fn iter(&mut self, count: usize) -> TimeQueue2Iterator<'_> {
+        TimeQueue2Iterator::new(self, count)
+    }
+}
+
+impl From<&[ZoneOrSingular]> for TimeQueue2 {
+    fn from(val: &[ZoneOrSingular]) -> Self {
+        let mut tq = TimeQueue2::new(val.len());
+        val.iter().for_each(|e| tq.push(e.to_owned()));
+        tq
+    }
+}
+impl From<Vec<ZoneOrSingular>> for TimeQueue2 {
+    fn from(val: Vec<ZoneOrSingular>) -> Self {
+        let mut tq = TimeQueue2::new(val.len());
+        val.iter().for_each(|e| tq.push(e.to_owned()));
+        tq
+    }
+}
+
+#[derive(Default)]
+pub enum TimeQueue2IteratorState {
+    #[default]
+    INIT,
+    ZONE {
+        end: RelativeSampleTime,
+    },
+}
+
+pub struct TimeQueue2Iterator<'a> {
+    queue: &'a mut TimeQueue2,
+    count: usize,
+    state: TimeQueue2IteratorState,
+}
+
+impl<'a> TimeQueue2Iterator<'a> {
+    pub fn new(queue: &'a mut TimeQueue2, count: usize) -> Self {
+        Self {
+            queue,
+            count,
+            state: Default::default(),
+        }
+    }
+}
+
+impl std::iter::Iterator for TimeQueue2Iterator<'_> {
+    type Item = ZoneOrSingular;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let count: RelativeSampleTime = self.count.into();
+        match self.state {
+            TimeQueue2IteratorState::INIT => {
+                if !self.queue.zone_queue.is_empty() {
+                    let zone = self.queue.zone_queue.remove(0);
+                    if zone.end >= count {
+                        // Zone exceeds self.count
+
+                        // So we first part the zone
+                        let (zone_a, zone_b) = zone.part(count);
+
+                        // Insert back in the later part of the zone
+                        self.queue.zone_queue.insert(0, zone_b);
+
+                        // Update the state
+                        self.state = TimeQueue2IteratorState::ZONE { end: zone_a.end };
+
+                        // Return the first part of the zone
+                        Some(ZoneOrSingular::Zone(zone_a))
+                    } else {
+                        // Zone does not exceed self.count
+
+                        // Update the state
+                        self.state = TimeQueue2IteratorState::ZONE { end: zone.end };
+
+                        Some(ZoneOrSingular::Zone(zone))
+                    }
+                } else {
+                    todo!()
+                }
+            }
+            TimeQueue2IteratorState::ZONE { end: zone_end } => {
+                // Check if we still got a singular item
+                match self.queue.singular_queue.first() {
+                    Some(Singular { start, command }) => {
+                        // We got a singular item, is that still in our current zone?
+                        if start < &zone_end {
+                            Some(ZoneOrSingular::Singular(
+                                self.queue.singular_queue.remove(0),
+                            ))
+                        } else {
+                            todo!()
+                        }
+                    }
+                    None => {
+                        // TODO: Maybe we need to check if there might be another zone we can still return?
+                        // Or probably also continue a previous partial zone?
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{borrow::Borrow, ops::Deref};
+
+    use assert_no_alloc::*;
+    use chrono::TimeZone;
+
+    use super::{Singular, SingularCommand, TimeQueue2, Zone, ZoneCommand, ZoneOrSingular};
+
+    use pretty_assertions::{assert_eq, assert_ne};
+
+    #[test]
+    fn check_time_queue2_zone_part() {
+        let zone = Zone {
+            start: 12.into(),
+            end: 24.into(),
+            command: ZoneCommand::Tempo {
+                tempo_start: 1.0,
+                tempo_end: 2.0,
+                ramp: true,
+            },
+        };
+
+        let (zone_a, zone_b) = zone.part(15.into());
+        assert_eq!(
+            zone_a,
+            Zone {
+                start: 12.into(),
+                end: 15.into(),
+                command: ZoneCommand::Tempo {
+                    tempo_start: 1.0,
+                    tempo_end: 1.25,
+                    ramp: true,
+                },
+            }
+        );
+        assert_eq!(
+            zone_b,
+            Zone {
+                start: 15.into(),
+                end: 24.into(),
+                command: ZoneCommand::Tempo {
+                    tempo_start: 1.25,
+                    tempo_end: 2.0,
+                    ramp: true,
+                },
+            }
+        );
+    }
+
+    #[test]
+    fn check_time_queue2_zone_followed_by_singular() {
+        let mut time_queue = TimeQueue2::new(16);
+
+        time_queue.push(ZoneOrSingular::Zone(Zone {
+            start: 12.into(),
+            end: 24.into(),
+            command: ZoneCommand::Tempo {
+                tempo_start: 1.0,
+                tempo_end: 2.0,
+                ramp: true,
+            },
+        }));
+
+        time_queue.push(ZoneOrSingular::Singular(Singular {
+            start: 12.into(),
+            command: SingularCommand::BeatJump(2.0),
+        }));
+
+        {
+            let mut iter = time_queue.iter(128);
+            assert_eq!(
+                iter.next(),
+                Some(
+                    Zone {
+                        start: 12.into(),
+                        end: 24.into(),
+                        command: ZoneCommand::Tempo {
+                            tempo_start: 1.0,
+                            tempo_end: 2.0,
+                            ramp: true,
+                        }
+                    }
+                    .into()
+                )
+            );
+            assert_eq!(
+                iter.next(),
+                Some(
+                    Singular {
+                        start: 12.into(),
+                        command: SingularCommand::BeatJump(2.0),
+                    }
+                    .into()
+                )
+            );
+            assert_eq!(iter.next(), None);
+        }
+
+        assert!(time_queue.singular_queue.is_empty());
+        assert!(time_queue.zone_queue.is_empty());
+    }
+
+    #[test]
+    fn check_time_queue2_partial_zone_followed_by_singular() {
+        let mut time_queue = TimeQueue2::from(vec![
+            Zone {
+                start: 12.into(),
+                end: 24.into(),
+                command: ZoneCommand::Tempo {
+                    tempo_start: 1.0,
+                    tempo_end: 2.0,
+                    ramp: true,
+                },
+            }
+            .into(),
+            Singular {
+                start: 12.into(),
+                command: SingularCommand::BeatJump(2.0),
+            }
+            .into(),
+        ]);
+        println!("hello");
+
+        assert_eq!(
+            time_queue.iter(14).collect::<Vec<ZoneOrSingular>>(),
+            vec![
+                Zone {
+                    start: 12.into(),
+                    end: 14.into(),
+                    command: ZoneCommand::Tempo {
+                        tempo_start: 1.0,
+                        tempo_end: 1.0 + (2.0 / 12.0),
+                        ramp: true,
+                    }
+                }
+                .into(),
+                Singular {
+                    start: 12.into(),
+                    command: SingularCommand::BeatJump(2.0),
+                }
+                .into()
+            ]
+        );
+
+        assert!(time_queue.singular_queue.is_empty());
+        assert_eq!(
+            time_queue.zone_queue,
+            vec![Zone {
+                start: 14.into(),
+                end: 24.into(),
+                command: ZoneCommand::Tempo {
+                    tempo_start: 1.0 + (2.0 / 12.0),
+                    tempo_end: 2.0,
+                    ramp: true,
+                }
+            },]
+        );
+    }
+}

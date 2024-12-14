@@ -190,7 +190,7 @@ impl Player {
                 );
                 wrote_already = true;
             }};
-        };
+        }
 
         // We iterate over the command queue and slice the frame.
         // Imagine we have a queue with [(128, Command::A),(128, Command::B), (251, Command:C)]
