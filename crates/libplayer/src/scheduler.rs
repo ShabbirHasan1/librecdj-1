@@ -1,6 +1,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
-use std::{cell::RefCell, ops::Range, sync::Arc};
+use std::{
+    iter::{Enumerate, FilterMap},
+    slice::Iter,
+};
 
 use crate::RelativeSampleTime;
 
@@ -17,59 +20,74 @@ pub type Result<T> = std::result::Result<T, SchedulerError>;
 pub struct Span {
     pub start: RelativeSampleTime,
     pub end: RelativeSampleTime,
-    pub command: SpanCommand,
 }
-impl Span {
-    pub fn part(self, time_part: RelativeSampleTime) -> (Self, Self) {
-        assert!(time_part >= self.start);
-        assert!(time_part < self.end);
-        match self.command {
-            SpanCommand::Tempo {
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum SpanCommand {
+    Tempo(SpanCommandTempo),
+    Gain,
+}
+
+impl SpanCommand {
+    pub fn part(self, span: Span, time_part: RelativeSampleTime) -> ((Span, Self), (Span, Self)) {
+        assert!(time_part >= span.start);
+        assert!(time_part < span.end);
+        match self {
+            SpanCommand::Tempo(SpanCommandTempo {
                 tempo_start,
                 tempo_end,
                 ramp,
-            } => {
+            }) => {
                 // SpanCommand::Tempo is always linear
                 // so we can linearly interpolate the tempo
-                let delta: f32 = (self.end - self.start).into();
-                let relative_part: f32 = (time_part - self.start).into();
+                let delta: f32 = (span.end - span.start).into();
+                let relative_part: f32 = (time_part - span.start).into();
 
                 let ratio: f32 = relative_part / delta;
 
                 let tempo_part = tempo_start * (1.0 + ratio);
 
-                let a = Span {
-                    start: self.start,
-                    end: time_part,
-                    command: SpanCommand::Tempo {
+                let a = (
+                    Span {
+                        start: span.start,
+                        end: time_part,
+                    },
+                    SpanCommand::Tempo(SpanCommandTempo {
                         tempo_start,
                         tempo_end: tempo_part,
                         ramp,
-                    },
-                };
+                    }),
+                );
 
-                let b = Span {
-                    start: time_part,
-                    end: self.end,
-                    command: SpanCommand::Tempo {
+                let b = (
+                    Span {
+                        start: time_part,
+                        end: span.end,
+                    },
+                    SpanCommand::Tempo(SpanCommandTempo {
                         tempo_start: tempo_part,
                         tempo_end,
                         ramp,
-                    },
-                };
+                    }),
+                );
                 (a, b)
             }
+            SpanCommand::Gain => todo!(),
         }
     }
 }
 
 #[derive(Debug, PartialEq, Clone)]
-pub enum SpanCommand {
-    Tempo {
-        tempo_start: f32,
-        tempo_end: f32,
-        ramp: bool,
-    },
+pub struct SpanCommandTempo {
+    tempo_start: f32,
+    tempo_end: f32,
+    ramp: bool,
+}
+
+impl From<SpanCommandTempo> for SpanCommand {
+    fn from(val: SpanCommandTempo) -> Self {
+        SpanCommand::Tempo(val)
+    }
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -85,13 +103,14 @@ pub enum SingularCommand {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SpanOrSingular {
-    Span(Span),
+    Span((Span, SpanCommand)),
     Singular(Singular),
 }
 
-impl From<Span> for SpanOrSingular {
-    fn from(value: Span) -> Self {
-        Self::Span(value)
+impl From<(Span, SpanCommand)> for SpanOrSingular {
+    fn from(input: (Span, SpanCommand)) -> Self {
+        let (span, command) = input;
+        Self::Span((span, command))
     }
 }
 
@@ -103,30 +122,30 @@ impl From<Singular> for SpanOrSingular {
 
 pub struct Scheduler {
     pub singular_queue: Vec<Singular>,
-    pub zone_queue: Vec<Span>,
+    pub span_queue: Vec<(Span, SpanCommand)>,
 }
 
 impl Scheduler {
     pub fn new(size: usize) -> Self {
-        let mut scheduler = Self {
-            zone_queue: Vec::with_capacity(size),
+        let mut time_queue = Self {
+            span_queue: Vec::with_capacity(size),
             singular_queue: Vec::with_capacity(size),
         };
         // Call reset so we insert the Span 0 element
-        scheduler.clear();
-        scheduler
+        time_queue.clear();
+        time_queue
     }
 
     pub fn clear(&mut self) {
         self.singular_queue.clear();
-        self.zone_queue.clear();
+        self.span_queue.clear();
     }
 
     pub fn push(&mut self, item: SpanOrSingular) {
         match item {
             SpanOrSingular::Span(zone) => {
                 //
-                self.zone_queue.push(zone);
+                self.span_queue.push(zone);
             }
             SpanOrSingular::Singular(singular) => {
                 //
@@ -187,29 +206,31 @@ impl std::iter::Iterator for SchedulerIterator<'_> {
         let count: RelativeSampleTime = self.count.into();
         match self.state {
             SchedulerIteratorState::INIT => {
-                if !self.queue.zone_queue.is_empty() {
-                    let zone = self.queue.zone_queue.remove(0);
-                    if zone.end >= count {
+                if !self.queue.span_queue.is_empty() {
+                    let (span, command) = self.queue.span_queue.remove(0);
+                    if span.end >= count {
                         // Span exceeds self.count
 
                         // So we first part the zone
-                        let (zone_a, zone_b) = zone.part(count);
+                        let (span_tuple_a, span_tuple_b) = command.part(span, count);
 
                         // Insert back in the later part of the zone
-                        self.queue.zone_queue.insert(0, zone_b);
+                        self.queue.span_queue.insert(0, span_tuple_b);
 
                         // Update the state
-                        self.state = SchedulerIteratorState::ZONE { end: zone_a.end };
+                        self.state = SchedulerIteratorState::ZONE {
+                            end: span_tuple_a.0.end,
+                        };
 
                         // Return the first part of the zone
-                        Some(SpanOrSingular::Span(zone_a))
+                        Some(SpanOrSingular::Span(span_tuple_a))
                     } else {
                         // Span does not exceed self.count
 
                         // Update the state
-                        self.state = SchedulerIteratorState::ZONE { end: zone.end };
+                        self.state = SchedulerIteratorState::ZONE { end: span.end };
 
-                        Some(SpanOrSingular::Span(zone))
+                        Some(SpanOrSingular::Span((span, command)))
                     }
                 } else {
                     todo!()
@@ -246,83 +267,100 @@ mod tests {
     use assert_no_alloc::*;
     use chrono::TimeZone;
 
+    use crate::scheduler::SpanCommandTempo;
+
     use super::{Scheduler, Singular, SingularCommand, Span, SpanCommand, SpanOrSingular};
 
     use pretty_assertions::{assert_eq, assert_ne};
 
     #[test]
     fn check_scheduler_zone_part() {
-        let zone = Span {
-            start: 12.into(),
-            end: 24.into(),
-            command: SpanCommand::Tempo {
+        let (span, command): (Span, SpanCommand) = (
+            Span {
+                start: 12.into(),
+                end: 24.into(),
+            },
+            SpanCommandTempo {
                 tempo_start: 1.0,
                 tempo_end: 2.0,
                 ramp: true,
-            },
-        };
+            }
+            .into(),
+        );
 
-        let (zone_a, zone_b) = zone.part(15.into());
+        let (zone_a, zone_b) = command.part(span, 15.into());
         assert_eq!(
             zone_a,
-            Span {
-                start: 12.into(),
-                end: 15.into(),
-                command: SpanCommand::Tempo {
+            (
+                Span {
+                    start: 12.into(),
+                    end: 15.into(),
+                },
+                SpanCommandTempo {
                     tempo_start: 1.0,
                     tempo_end: 1.25,
                     ramp: true,
-                },
-            }
+                }
+                .into()
+            )
         );
         assert_eq!(
             zone_b,
-            Span {
-                start: 15.into(),
-                end: 24.into(),
-                command: SpanCommand::Tempo {
+            (
+                Span {
+                    start: 15.into(),
+                    end: 24.into()
+                },
+                SpanCommandTempo {
                     tempo_start: 1.25,
                     tempo_end: 2.0,
                     ramp: true,
-                },
-            }
+                }
+                .into()
+            )
         );
     }
 
     #[test]
     fn check_scheduler_zone_followed_by_singular() {
-        let mut scheduler = Scheduler::new(16);
+        let mut time_queue = Scheduler::new(16);
 
-        scheduler.push(SpanOrSingular::Span(Span {
-            start: 12.into(),
-            end: 24.into(),
-            command: SpanCommand::Tempo {
+        time_queue.push(SpanOrSingular::Span((
+            Span {
+                start: 12.into(),
+                end: 24.into(),
+            },
+            SpanCommandTempo {
                 tempo_start: 1.0,
                 tempo_end: 2.0,
                 ramp: true,
-            },
-        }));
+            }
+            .into(),
+        )));
 
-        scheduler.push(SpanOrSingular::Singular(Singular {
+        time_queue.push(SpanOrSingular::Singular(Singular {
             start: 12.into(),
             command: SingularCommand::BeatJump(2.0),
         }));
 
         {
-            let mut iter = scheduler.iter(128);
+            let mut iter = time_queue.iter(128);
             assert_eq!(
                 iter.next(),
                 Some(
-                    Span {
-                        start: 12.into(),
-                        end: 24.into(),
-                        command: SpanCommand::Tempo {
+                    (
+                        Span {
+                            start: 12.into(),
+                            end: 24.into(),
+                        },
+                        SpanCommandTempo {
                             tempo_start: 1.0,
                             tempo_end: 2.0,
                             ramp: true,
                         }
-                    }
-                    .into()
+                        .into()
+                    )
+                        .into()
                 )
             );
             assert_eq!(
@@ -338,23 +376,26 @@ mod tests {
             assert_eq!(iter.next(), None);
         }
 
-        assert!(scheduler.singular_queue.is_empty());
-        assert!(scheduler.zone_queue.is_empty());
+        assert!(time_queue.singular_queue.is_empty());
+        assert!(time_queue.span_queue.is_empty());
     }
 
     #[test]
     fn check_scheduler_partial_zone_followed_by_singular() {
-        let mut scheduler = Scheduler::from(vec![
-            Span {
-                start: 12.into(),
-                end: 24.into(),
-                command: SpanCommand::Tempo {
+        let mut time_queue = Scheduler::from(vec![
+            (
+                Span {
+                    start: 12.into(),
+                    end: 24.into(),
+                },
+                SpanCommandTempo {
                     tempo_start: 1.0,
                     tempo_end: 2.0,
                     ramp: true,
-                },
-            }
-            .into(),
+                }
+                .into(),
+            )
+                .into(),
             Singular {
                 start: 12.into(),
                 command: SingularCommand::BeatJump(2.0),
@@ -364,18 +405,21 @@ mod tests {
         println!("hello");
 
         assert_eq!(
-            scheduler.iter(14).collect::<Vec<SpanOrSingular>>(),
+            time_queue.iter(14).collect::<Vec<SpanOrSingular>>(),
             vec![
-                Span {
-                    start: 12.into(),
-                    end: 14.into(),
-                    command: SpanCommand::Tempo {
+                (
+                    Span {
+                        start: 12.into(),
+                        end: 14.into(),
+                    },
+                    SpanCommandTempo {
                         tempo_start: 1.0,
                         tempo_end: 1.0 + (2.0 / 12.0),
                         ramp: true,
                     }
-                }
-                .into(),
+                    .into()
+                )
+                    .into(),
                 Singular {
                     start: 12.into(),
                     command: SingularCommand::BeatJump(2.0),
@@ -384,18 +428,21 @@ mod tests {
             ]
         );
 
-        assert!(scheduler.singular_queue.is_empty());
+        assert!(time_queue.singular_queue.is_empty());
         assert_eq!(
-            scheduler.zone_queue,
-            vec![Span {
-                start: 14.into(),
-                end: 24.into(),
-                command: SpanCommand::Tempo {
+            time_queue.span_queue,
+            vec![(
+                Span {
+                    start: 14.into(),
+                    end: 24.into()
+                },
+                SpanCommandTempo {
                     tempo_start: 1.0 + (2.0 / 12.0),
                     tempo_end: 2.0,
                     ramp: true,
                 }
-            },]
+                .into()
+            ),]
         );
     }
 }
