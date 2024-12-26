@@ -25,7 +25,7 @@ pub struct Span {
 #[derive(Debug, PartialEq, Clone)]
 pub enum SpanCommand {
     Tempo(SpanCommandTempo),
-    Gain,
+    Gain(SpanCommandGain),
 }
 
 impl SpanCommand {
@@ -72,8 +72,15 @@ impl SpanCommand {
                 );
                 (a, b)
             }
-            SpanCommand::Gain => todo!(),
+            SpanCommand::Gain(_) => todo!(),
         }
+    }
+
+    pub fn is_tempo(&self) -> bool {
+        if let Self::Tempo(_) = self {
+            return true;
+        }
+        false
     }
 }
 
@@ -87,6 +94,18 @@ pub struct SpanCommandTempo {
 impl From<SpanCommandTempo> for SpanCommand {
     fn from(val: SpanCommandTempo) -> Self {
         SpanCommand::Tempo(val)
+    }
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub struct SpanCommandGain {
+    gain_start: f32,
+    gain_end: f32,
+}
+
+impl From<SpanCommandGain> for SpanCommand {
+    fn from(val: SpanCommandGain) -> Self {
+        SpanCommand::Gain(val)
     }
 }
 
@@ -141,16 +160,104 @@ impl Scheduler {
         self.span_queue.clear();
     }
 
+    fn last_tempo(&self) -> Option<(usize, &Span, &SpanCommandTempo)> {
+        self.span_queue
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (span, cmd))| match cmd {
+                SpanCommand::Tempo(span_command_tempo) => Some((index, span, span_command_tempo)),
+                SpanCommand::Gain(_) => None,
+            })
+            .last()
+    }
+
+    fn last_tempo_mut(&mut self) -> Option<(usize, &mut Span, &mut SpanCommandTempo)> {
+        self.span_queue
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(index, (span, cmd))| match cmd {
+                SpanCommand::Tempo(span_command_tempo) => Some((index, span, span_command_tempo)),
+                SpanCommand::Gain(_) => None,
+            })
+            .last()
+    }
+
+    fn last_gain(&self) -> Option<(usize, &Span, &SpanCommandGain)> {
+        self.span_queue
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (span, cmd))| match cmd {
+                SpanCommand::Gain(span_command_gain) => Some((index, span, span_command_gain)),
+                SpanCommand::Tempo(_) => None,
+            })
+            .last()
+    }
+
+    fn last_gain_mut(&mut self) -> Option<(usize, &mut Span, &mut SpanCommandGain)> {
+        self.span_queue
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(index, (span, cmd))| match cmd {
+                SpanCommand::Gain(span_command_gain) => Some((index, span, span_command_gain)),
+                SpanCommand::Tempo(_) => None,
+            })
+            .last()
+    }
+
+    /// Get the last unspecified Span
+    fn last_span(&self) -> Option<(usize, &Span, &SpanCommand)> {
+        self.span_queue
+            .iter()
+            .enumerate()
+            .last()
+            .map(|(index, (span, command))| (index, span, command))
+    }
+
+    /// Get the last unspecified Span as mutable
+    fn last_span_mut(&mut self) -> Option<(usize, &mut Span, &mut SpanCommand)> {
+        self.span_queue
+            .iter_mut()
+            .enumerate()
+            .last()
+            .map(|(index, (span, command))| (index, span, command))
+    }
+
     pub fn push(&mut self, item: SpanOrSingular) {
         match item {
-            SpanOrSingular::Span(zone) => {
-                //
-                self.span_queue.push(zone);
+            SpanOrSingular::Span((mut span, command)) => {
+                // Get the last span
+                let last_span = self.last_span();
+
+                // Check that we don't overlap with the last span
+                if let Some((_last_span_pos, last_span, _last_span_command)) = last_span {
+                    if span.start < last_span.end {
+                        // We do overlap. This means we need to:
+                        // - part the current Span at last_span.end
+                        // - part the last span at span.start
+                        // and then insert all those spans correctly
+                        span.start = last_span.end;
+                    }
+                }
+
+                // Get last span of this same command type (same parametered)
+                let last_command_span: Option<&mut Span> = match &command {
+                    SpanCommand::Tempo(_) => self.last_tempo_mut().map(|t| t.1),
+                    SpanCommand::Gain(_) => self.last_gain_mut().map(|g| g.1),
+                };
+
+                // Check that same parametered spans don't overlap
+                let mut last_command_span_overlapped = false;
+                if let Some(last_command_span) = last_command_span {
+                    if span.start < last_command_span.end {
+                        // Okay they do overlap. So postpone the current one
+                        span.start = last_command_span.end;
+                        last_command_span_overlapped = true;
+                    }
+                }
+
+                self.span_queue.push((span, command));
             }
-            SpanOrSingular::Singular(singular) => {
-                //
-                self.singular_queue.push(singular)
-            }
+            SpanOrSingular::Singular(singular) => self.singular_queue.push(singular),
         }
     }
 
@@ -267,7 +374,7 @@ mod tests {
     use assert_no_alloc::*;
     use chrono::TimeZone;
 
-    use crate::scheduler::SpanCommandTempo;
+    use crate::scheduler::{SpanCommandGain, SpanCommandTempo};
 
     use super::{Scheduler, Singular, SingularCommand, Span, SpanCommand, SpanOrSingular};
 
@@ -319,6 +426,183 @@ mod tests {
                 .into()
             )
         );
+    }
+
+    #[test]
+    fn check_scheduler_push_overlapping_tempo_spans() {
+        let mut time_queue = Scheduler::new(16);
+
+        time_queue.push(SpanOrSingular::Span((
+            Span {
+                start: 12.into(),
+                end: 24.into(),
+            },
+            SpanCommandTempo {
+                tempo_start: 1.0,
+                tempo_end: 2.0,
+                ramp: true,
+            }
+            .into(),
+        )));
+
+        time_queue.push(SpanOrSingular::Span((
+            Span {
+                start: 20.into(),
+                end: 30.into(),
+            },
+            SpanCommandTempo {
+                tempo_start: 2.0,
+                tempo_end: 1.0,
+                ramp: true,
+            }
+            .into(),
+        )));
+
+        assert_eq!(
+            time_queue.span_queue,
+            vec![
+                (
+                    Span {
+                        start: 12.into(),
+                        end: 24.into(),
+                    },
+                    SpanCommandTempo {
+                        tempo_start: 1.0,
+                        tempo_end: 2.0,
+                        ramp: true,
+                    }
+                    .into(),
+                ),
+                (
+                    Span {
+                        start: 24.into(),
+                        end: 30.into(),
+                    },
+                    SpanCommandTempo {
+                        tempo_start: 2.0,
+                        tempo_end: 1.0,
+                        ramp: true,
+                    }
+                    .into(),
+                )
+            ]
+        )
+    }
+
+    #[test]
+    fn check_scheduler_push_overlapping_gain_and_tempo_spans() {
+        let mut time_queue = Scheduler::new(16);
+
+        time_queue.push(SpanOrSingular::Span((
+            Span {
+                start: 12.into(),
+                end: 24.into(),
+            },
+            SpanCommandGain {
+                gain_start: 0.0,
+                gain_end: 1.0,
+            }
+            .into(),
+        )));
+
+        time_queue.push(SpanOrSingular::Span((
+            Span {
+                start: 20.into(),
+                end: 30.into(),
+            },
+            SpanCommandTempo {
+                tempo_start: 1.0,
+                tempo_end: 2.0,
+                ramp: true,
+            }
+            .into(),
+        )));
+
+        assert_eq!(
+            time_queue.span_queue,
+            vec![
+                (
+                    Span {
+                        start: 12.into(),
+                        end: 24.into(),
+                    },
+                    SpanCommandGain {
+                        gain_start: 0.0,
+                        gain_end: 1.0,
+                    }
+                    .into(),
+                ),
+                (
+                    Span {
+                        start: 24.into(),
+                        end: 30.into(),
+                    },
+                    SpanCommandTempo {
+                        tempo_start: 1.0,
+                        tempo_end: 2.0,
+                        ramp: true,
+                    }
+                    .into(),
+                )
+            ]
+        )
+    }
+
+    #[test]
+    fn check_scheduler_push_overlapping_gain_spans() {
+        let mut time_queue = Scheduler::new(16);
+
+        time_queue.push(SpanOrSingular::Span((
+            Span {
+                start: 12.into(),
+                end: 24.into(),
+            },
+            SpanCommandGain {
+                gain_start: 0.0,
+                gain_end: 1.0,
+            }
+            .into(),
+        )));
+
+        time_queue.push(SpanOrSingular::Span((
+            Span {
+                start: 20.into(),
+                end: 30.into(),
+            },
+            SpanCommandGain {
+                gain_start: 0.0,
+                gain_end: 1.0,
+            }
+            .into(),
+        )));
+
+        assert_eq!(
+            time_queue.span_queue,
+            vec![
+                (
+                    Span {
+                        start: 12.into(),
+                        end: 20.into(),
+                    },
+                    SpanCommandGain {
+                        gain_start: 0.0,
+                        gain_end: 1.0,
+                    }
+                    .into(),
+                ),
+                (
+                    Span {
+                        start: 24.into(),
+                        end: 30.into(),
+                    },
+                    SpanCommandGain {
+                        gain_start: 0.0,
+                        gain_end: 1.0,
+                    }
+                    .into(),
+                )
+            ]
+        )
     }
 
     #[test]
