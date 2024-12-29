@@ -8,7 +8,7 @@ mod queue;
 mod ramping;
 mod resampler;
 mod sample_loader;
-mod scheduler;
+pub mod scheduler;
 mod state;
 mod time_queue;
 mod units;
