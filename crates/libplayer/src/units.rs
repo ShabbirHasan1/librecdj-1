@@ -32,7 +32,7 @@ impl DerefMut for Bpm {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
 pub struct RelativeSampleTime(pub usize);
 
 impl From<usize> for RelativeSampleTime {
