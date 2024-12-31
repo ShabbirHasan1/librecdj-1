@@ -1,8 +1,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
-use std::ops::{Range, Sub};
-
-use tracing::Instrument;
+use std::{
+    collections::VecDeque,
+    ops::{Add, Sub},
+};
 
 use crate::RelativeSampleTime;
 
@@ -261,9 +262,33 @@ pub enum SingularCommand {
 }
 
 #[derive(Debug, PartialEq, Clone)]
-enum SpanOrSingularCommand {
+enum SpanCommandOrSingularCommand {
     SpanCommand(SpanCommand),
     SingularCommand(SingularCommand),
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum SpanOrSingularCommand {
+    Span(Span),
+    SingularCommand(SingularCommand),
+}
+
+impl From<Span> for SpanOrSingularCommand {
+    fn from(span: Span) -> Self {
+        Self::Span(span)
+    }
+}
+
+impl From<Singular> for SpanOrSingularCommand {
+    fn from(value: Singular) -> Self {
+        Self::SingularCommand(value.command)
+    }
+}
+
+impl From<SingularCommand> for SpanOrSingularCommand {
+    fn from(value: SingularCommand) -> Self {
+        Self::SingularCommand(value)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -287,6 +312,7 @@ impl From<Singular> for SpanOrSingular {
 /// The Scheduler is the organ of libplayer that keeps control over
 /// when commands should be executed. It's the organ that allows libplayer
 /// to be sample accurate.
+#[derive(Debug, Clone)]
 pub struct Scheduler {
     /// This queue holds all timed [`SpanOrSingularCommand`].
     /// To add a new timed command, use [`Scheduler::push`].
@@ -294,14 +320,14 @@ pub struct Scheduler {
     /// - A [`Singular`]s start time is always `>=` to a previous [`Singular`] or [`Span`]
     /// - A [`Span`]s start time is always `>` to a previous [`Singular`] or [`Span`]
     /// - There can never be two spans with the same start time
-    pub queue: Vec<SpanOrSingular>,
+    pub queue: VecDeque<SpanOrSingularCommand>,
     last_span_index: Option<usize>,
 }
 
 impl Scheduler {
     pub fn new(size: usize) -> Self {
         let mut scheduler = Self {
-            queue: Vec::with_capacity(size),
+            queue: VecDeque::with_capacity(size),
             last_span_index: None,
         };
         // Call reset so we insert the Span 0 element
@@ -316,8 +342,8 @@ impl Scheduler {
     /// Get the last unspecified Span
     fn last_span(&self) -> Option<(usize, &Span)> {
         self.last_span_index.and_then(|i| match self.queue.get(i) {
-            Some(SpanOrSingular::Span(span)) => Some((i, span)),
-            Some(SpanOrSingular::Singular(_)) => {
+            Some(SpanOrSingularCommand::Span(span)) => Some((i, span)),
+            Some(SpanOrSingularCommand::SingularCommand(_)) => {
                 panic!("self.last_tempo_span_index references a Singular. This should not happen");
             }
             _ => None,
@@ -328,8 +354,8 @@ impl Scheduler {
     fn last_span_mut(&mut self) -> Option<(usize, &mut Span)> {
         self.last_span_index
             .and_then(|i| match self.queue.get_mut(i) {
-                Some(SpanOrSingular::Span(span)) => Some((i, span)),
-                Some(SpanOrSingular::Singular(_)) => {
+                Some(SpanOrSingularCommand::Span(span)) => Some((i, span)),
+                Some(SpanOrSingularCommand::SingularCommand(_)) => {
                     panic!(
                         "self.last_tempo_span_index references a Singular. This should not happen"
                     );
@@ -339,7 +365,7 @@ impl Scheduler {
     }
 
     pub fn push_span(&mut self, span: Span) {
-        self.queue.push(span.into());
+        self.queue.push_back(span.into());
         let insert_pos = self.queue.len().sub(1);
 
         // Update last*span indexes
@@ -499,60 +525,129 @@ impl Scheduler {
                     _ => (),
                 }
                 // Now push the [`Singular`]
-                self.queue.push(singular.into());
+                self.queue.push_back(singular.into());
             }
         }
     }
 
-    pub fn iter_next_span(&mut self, count: usize) -> Option<Range<usize>> {
-        if self.queue.is_empty() {
-            return None;
+    pub fn iter(&mut self, count: usize) -> SchedulerIterator<'_> {
+        SchedulerIterator {
+            scheduler: self,
+            end: count.into(),
+            state: Default::default(),
         }
-
-        let mut start: usize = 0;
-        let mut end = count;
-
-        // Figure out the length for this span
-        for (pos, span_or_singular) in self.queue.iter().enumerate() {
-            match span_or_singular {
-                SpanOrSingular::Span(_span) => {
-                    end = pos;
-
-                    break;
-                }
-                SpanOrSingular::Singular(singular) => start = singular.start.0,
-            }
-        }
-        Some(start..end + 1)
     }
 }
 
 impl From<&[SpanOrSingular]> for Scheduler {
     fn from(val: &[SpanOrSingular]) -> Self {
-        let mut tq = Scheduler::new(val.len());
+        let mut tq = Scheduler::new(val.len() * 2);
         val.iter().for_each(|e| tq.push(e.to_owned()));
         tq
     }
 }
 impl From<Vec<SpanOrSingular>> for Scheduler {
     fn from(val: Vec<SpanOrSingular>) -> Self {
-        let mut tq = Scheduler::new(val.len());
-        val.iter().for_each(|e| tq.push(e.to_owned()));
-        tq
+        Scheduler::from(val.as_slice())
     }
 }
 
-struct SchedulerSpanIterator<'a> {
-    scheduler: &'a mut Scheduler,
-    start: RelativeSampleTime,
-    end: RelativeSampleTime,
+impl<const S: usize> From<[SpanOrSingular; S]> for Scheduler {
+    fn from(val: [SpanOrSingular; S]) -> Self {
+        Scheduler::from(val.as_slice())
+    }
 }
 
-impl std::iter::Iterator for SchedulerSpanIterator<'_> {
+#[derive(Debug, Default, Eq, PartialEq)]
+pub enum SchedulerIteratorState {
+    #[default]
+    BeforeLastElement,
+    AfterLastElement,
+}
+
+#[derive(Debug)]
+pub struct SchedulerIterator<'a> {
+    scheduler: &'a mut Scheduler,
+    end: RelativeSampleTime,
+    state: SchedulerIteratorState,
+}
+
+impl SchedulerIterator<'_> {
+    /// After we found the last element in this queue, we need to clean up the queue.
+    /// This means, decreasing the start & end times of each Span by self.end
+    pub fn clean_up(&mut self) {
+        if self.state != SchedulerIteratorState::AfterLastElement {
+            self.scheduler.queue.iter_mut().for_each(|x| {
+                if let SpanOrSingularCommand::Span(span) = x {
+                    span.start = span.start - self.end;
+                    if let Some(span_end) = &mut span.end {
+                        span_end.end = span_end.end - self.end;
+                    }
+                }
+            });
+        }
+    }
+}
+
+impl std::iter::Iterator for SchedulerIterator<'_> {
     type Item = SpanOrSingularCommand;
 
     fn next(&mut self) -> Option<Self::Item> {
-        todo!()
+        match self.scheduler.queue.pop_front() {
+            Some(span_or_singular_command) => {
+                // Check if we still want to get this element or not
+                match span_or_singular_command {
+                    SpanOrSingularCommand::Span(span) => {
+                        if span.start >= self.end {
+                            // This span is already outside of our self.end
+                            // Push the span back to the queue
+                            self.scheduler.queue.push_front(span.into());
+                            None
+                        } else if span.end_or_zero() <= self.end {
+                            // This span ends before our iterator ends.
+                            // So just return it
+                            return Some(span.into());
+                        } else if span.start < self.end && span.end_or_zero() > self.end {
+                            // This span is starts in our range, but ends after it.
+                            // So we part it
+                            let (span_a, span_b) = span.part(self.end);
+
+                            let pos_next_span = self
+                                .scheduler
+                                .queue
+                                .iter()
+                                .position(|x| matches!(x, SpanOrSingularCommand::Span(_)));
+                            match pos_next_span {
+                                Some(pos_next_span) => self
+                                    .scheduler
+                                    .queue
+                                    .insert(pos_next_span.add(1), span_b.into()),
+
+                                None => {
+                                    // No next span found, which means we only have
+                                    // Singulars in the queue, if all. And those
+                                    // Singulars need to belong to the current Span.
+                                    self.scheduler.queue.push_back(span_b.into())
+                                }
+                            };
+
+                            return Some(span_a.into());
+                        } else {
+                            unreachable!("Unreachable branch: self={self:#?} span={span:#?}")
+                        }
+                    }
+                    SpanOrSingularCommand::SingularCommand(singular_command) => {
+                        Some(singular_command.into())
+                    }
+                }
+            }
+            None => None,
+        }
+        .or_else(|| {
+            // If we find no more items, aka we are at the end of this iterator, call clean up
+            self.clean_up();
+            None
+        })
     }
 }
 
@@ -562,21 +657,15 @@ pub fn linear_interpolation(point_a: f32, point_b: f32, ratio: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-
-    use crate::{
-        scheduler::{SpanCommandGain, SpanCommandTempo, SpanEnd},
-        RelativeSampleTime,
-    };
-
-    use super::{linear_interpolation, Scheduler, Singular, SingularCommand, Span, SpanOrSingular};
-
-    use pretty_assertions::{assert_eq, assert_ne};
+    use pretty_assertions::assert_eq;
     use test_log::test;
-    fn test_case(input: Vec<SpanOrSingular>, output: Vec<SpanOrSingular>) {
-        let mut scheduler = Scheduler::new(input.len() * 2);
-        input.into_iter().for_each(|x| scheduler.push(x));
-        assert_eq!(scheduler.queue, output);
-    }
+
+    use crate::scheduler::SpanOrSingularCommand;
+
+    use super::{
+        linear_interpolation, Scheduler, Singular, SingularCommand, Span, SpanCommandGain,
+        SpanCommandTempo, SpanEnd, SpanOrSingular,
+    };
 
     #[test]
     fn check_scheduler_span_part() {
@@ -722,37 +811,38 @@ mod tests {
 
     #[test]
     fn check_scheduler_push_overlapping_tempo_spans() {
-        test_case(
-            vec![
-                Span {
-                    start: 12.into(),
-                    end: SpanEnd {
-                        end: 24.into(),
-                        tempo: Some(SpanCommandTempo {
-                            tempo_start: 1.0,
-                            tempo_end: 2.0,
-                            ramp: true,
-                        }),
-                        gain: None,
-                    }
-                    .into(),
+        let scheduler = Scheduler::from([
+            Span {
+                start: 12.into(),
+                end: SpanEnd {
+                    end: 24.into(),
+                    tempo: Some(SpanCommandTempo {
+                        tempo_start: 1.0,
+                        tempo_end: 2.0,
+                        ramp: true,
+                    }),
+                    gain: None,
                 }
                 .into(),
-                Span {
-                    start: 20.into(),
-                    end: SpanEnd {
-                        end: 30.into(),
-                        tempo: Some(SpanCommandTempo {
-                            tempo_start: 2.0,
-                            tempo_end: 1.0,
-                            ramp: true,
-                        }),
-                        gain: None,
-                    }
-                    .into(),
+            }
+            .into(),
+            Span {
+                start: 20.into(),
+                end: SpanEnd {
+                    end: 30.into(),
+                    tempo: Some(SpanCommandTempo {
+                        tempo_start: 2.0,
+                        tempo_end: 1.0,
+                        ramp: true,
+                    }),
+                    gain: None,
                 }
                 .into(),
-            ],
+            }
+            .into(),
+        ]);
+        assert_eq!(
+            scheduler.queue,
             vec![
                 Span {
                     start: 0.into(),
@@ -799,39 +889,39 @@ mod tests {
 
     #[test]
     fn check_scheduler_push_overlapping_gain_and_tempo_spans() {
-        let mut scheduler = Scheduler::new(16);
-        test_case(
-            vec![
-                Span {
-                    start: 12.into(),
-                    end: SpanEnd {
-                        end: 24.into(),
-                        gain: SpanCommandGain {
-                            gain_start: 0.0,
-                            gain_end: 1.0,
-                        }
-                        .into(),
-                        tempo: None,
+        let scheduler = Scheduler::from([
+            Span {
+                start: 12.into(),
+                end: SpanEnd {
+                    end: 24.into(),
+                    gain: SpanCommandGain {
+                        gain_start: 0.0,
+                        gain_end: 1.0,
                     }
                     .into(),
+                    tempo: None,
                 }
                 .into(),
-                Span {
-                    start: 20.into(),
-                    end: SpanEnd {
-                        end: 30.into(),
-                        tempo: SpanCommandTempo {
-                            tempo_start: 1.0,
-                            tempo_end: 2.0,
-                            ramp: true,
-                        }
-                        .into(),
-                        gain: None,
+            }
+            .into(),
+            Span {
+                start: 20.into(),
+                end: SpanEnd {
+                    end: 30.into(),
+                    tempo: SpanCommandTempo {
+                        tempo_start: 1.0,
+                        tempo_end: 2.0,
+                        ramp: true,
                     }
                     .into(),
+                    gain: None,
                 }
                 .into(),
-            ],
+            }
+            .into(),
+        ]);
+        assert_eq!(
+            scheduler.queue,
             vec![
                 Span {
                     start: 0.into(),
@@ -1034,48 +1124,39 @@ mod tests {
                     .into(),
                 }
                 .into(),
-                Singular {
-                    start: 12.into(),
-                    command: SingularCommand::BeatJump(2.0),
-                }
-                .into()
+                SingularCommand::BeatJump(2.0).into()
             ],
         )
     }
 
     #[test]
     fn check_scheduler_push_span_followed_by_parting_singular() {
-        fn test_case(input: Vec<SpanOrSingular>, output: Vec<SpanOrSingular>) {
-            let mut scheduler = Scheduler::new(16);
-            input.into_iter().for_each(|x| scheduler.push(x.to_owned()));
+        let scheduler = Scheduler::from([
+            Span {
+                start: 12.into(),
+                end: SpanEnd {
+                    end: 24.into(),
 
-            assert_eq!(scheduler.queue, output);
-        }
-
-        test_case(
-            vec![
-                Span {
-                    start: 12.into(),
-                    end: SpanEnd {
-                        end: 24.into(),
-
-                        tempo: SpanCommandTempo {
-                            tempo_start: 1.0,
-                            tempo_end: 2.0,
-                            ramp: true,
-                        }
-                        .into(),
-                        gain: None,
+                    tempo: SpanCommandTempo {
+                        tempo_start: 1.0,
+                        tempo_end: 2.0,
+                        ramp: true,
                     }
                     .into(),
+                    gain: None,
                 }
                 .into(),
-                Singular {
-                    start: 14.into(),
-                    command: SingularCommand::BeatJump(2.0),
-                }
-                .into(),
-            ],
+            }
+            .into(),
+            Singular {
+                start: 14.into(),
+                command: SingularCommand::BeatJump(2.0),
+            }
+            .into(),
+        ]);
+
+        assert_eq!(
+            scheduler.queue,
             vec![
                 Span {
                     start: 0.into(),
@@ -1116,77 +1197,163 @@ mod tests {
                     .into(),
                 }
                 .into(),
-                Singular {
-                    start: 14.into(),
-                    command: SingularCommand::BeatJump(2.0),
-                }
-                .into(),
+                SingularCommand::BeatJump(2.0).into(),
             ],
         );
     }
 
-    // #[test]
-    // fn check_scheduler_push_span_followed_by_singular() {
-    //     let mut scheduler = Scheduler::from(vec![
-    //         (
-    //             Span {
-    //                 start: 12.into(),
-    //                 end: 24.into(),
-    //             },
-    //             SpanCommandTempo {
-    //                 tempo_start: 1.0,
-    //                 tempo_end: 2.0,
-    //                 ramp: true,
-    //             }
-    //             .into(),
-    //         )
-    //             .into(),
-    //         Singular {
-    //             start: 12.into(),
-    //             command: SingularCommand::BeatJump(2.0),
-    //         }
-    //         .into(),
-    //     ]);
+    #[test]
+    fn check_scheduler_iter_extend_last_span() {
+        let mut scheduler = Scheduler::from([
+            Span {
+                start: 12.into(),
+                end: SpanEnd {
+                    end: 24.into(),
+                    tempo: SpanCommandTempo {
+                        tempo_start: 1.0,
+                        tempo_end: 2.0,
+                        ramp: true,
+                    }
+                    .into(),
+                    gain: None,
+                }
+                .into(),
+            }
+            .into(),
+            Singular {
+                start: 12.into(),
+                command: SingularCommand::BeatJump(2.0),
+            }
+            .into(),
+        ]);
 
-    //     assert_eq!(
-    //         scheduler.iter(14).collect::<Vec<SpanOrSingular>>(),
-    //         vec![
-    //             (
-    //                 Span {
-    //                     start: 12.into(),
-    //                     end: 14.into(),
-    //                 },
-    //                 SpanCommandTempo {
-    //                     tempo_start: 1.0,
-    //                     tempo_end: 1.0 + (2.0 / 12.0),
-    //                     ramp: true,
-    //                 }
-    //                 .into()
-    //             )
-    //                 .into(),
-    //             Singular {
-    //                 start: 12.into(),
-    //                 command: SingularCommand::BeatJump(2.0),
-    //             }
-    //             .into()
-    //         ]
-    //     );
+        assert_eq!(
+            scheduler.iter(128).collect::<Vec<SpanOrSingularCommand>>(),
+            vec![
+                Span {
+                    start: 0.into(),
+                    end: SpanEnd {
+                        end: 12.into(),
+                        ..Default::default()
+                    }
+                    .into(),
+                }
+                .into(),
+                Span {
+                    start: 12.into(),
+                    end: SpanEnd {
+                        end: 24.into(),
+                        tempo: SpanCommandTempo {
+                            tempo_start: 1.0,
+                            tempo_end: 2.0,
+                            ramp: true,
+                        }
+                        .into(),
+                        gain: None,
+                    }
+                    .into(),
+                }
+                .into(),
+                Singular {
+                    start: 12.into(),
+                    command: SingularCommand::BeatJump(2.0),
+                }
+                .into(),
+                Span {
+                    start: 24.into(),
+                    end: SpanEnd {
+                        end: 128.into(),
+                        ..Default::default()
+                    }
+                    .into(),
+                }
+                .into(),
+            ]
+        );
+    }
 
-    //     assert_eq!(
-    //         scheduler.queue,
-    //         vec![(
-    //             Span {
-    //                 start: 14.into(),
-    //                 end: 24.into()
-    //             },
-    //             SpanCommandTempo {
-    //                 tempo_start: 1.0 + (2.0 / 12.0),
-    //                 tempo_end: 2.0,
-    //                 ramp: true,
-    //             }
-    //             .into()
-    //         )
-    //             .into(),]
-    //     );
-    // }
+    #[test]
+    fn check_scheduler_iter_part_span_inbetween() {
+        let mut scheduler = Scheduler::from([
+            Span {
+                start: 12.into(),
+                end: SpanEnd {
+                    end: 24.into(),
+                    tempo: SpanCommandTempo {
+                        tempo_start: 1.0,
+                        tempo_end: 2.0,
+                        ramp: true,
+                    }
+                    .into(),
+                    gain: None,
+                }
+                .into(),
+            }
+            .into(),
+            Singular {
+                start: 12.into(),
+                command: SingularCommand::BeatJump(2.0),
+            }
+            .into(),
+        ]);
+
+        // println!("before= {:#?}", scheduler.queue,);
+
+        // println!(
+        //     "iter(20)= {:#?}",
+        //     scheduler.iter(20).collect::<Vec<SpanOrSingularCommand>>()
+        // );
+
+        // println!("after= {:#?}", scheduler.queue,);
+
+        assert_eq!(
+            scheduler.iter(20).collect::<Vec<SpanOrSingularCommand>>(),
+            vec![
+                Span {
+                    start: 0.into(),
+                    end: SpanEnd {
+                        end: 12.into(),
+                        ..Default::default()
+                    }
+                    .into(),
+                }
+                .into(),
+                Span {
+                    start: 12.into(),
+                    end: SpanEnd {
+                        end: 20.into(),
+                        tempo: SpanCommandTempo {
+                            tempo_start: 1.0,
+                            tempo_end: linear_interpolation(1.0, 2.0, 8.0 / 12.0),
+                            ramp: true,
+                        }
+                        .into(),
+                        gain: None,
+                    }
+                    .into(),
+                }
+                .into(),
+                SingularCommand::BeatJump(2.0).into(),
+            ]
+        );
+
+        assert_eq!(
+            scheduler.queue,
+            vec![Span {
+                start: 0.into(),
+                end: SpanEnd {
+                    end: 4.into(),
+                    tempo: SpanCommandTempo {
+                        tempo_start: linear_interpolation(1.0, 2.0, 8.0 / 12.0),
+                        tempo_end: 2.0,
+                        ramp: true,
+                    }
+                    .into(),
+                    gain: None,
+                }
+                .into(),
+            }
+            .into(),]
+        )
+    }
 }
