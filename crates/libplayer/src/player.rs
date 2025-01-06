@@ -10,9 +10,6 @@ use crate::{
     ramping::{ramp, Ramping},
     resampler::{Resampler, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
-    scheduler::{
-        Scheduler, Singular, SingularCommand, Span, SpanCommandGain, SpanEnd, SpanOrSingularCommand,
-    },
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
     BeatSizeKind, Conditional, CueKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, PlayerEvent,
@@ -37,7 +34,11 @@ struct JogwheelState {
 }
 
 impl JogwheelState {
-    pub fn apply(self, player: &mut Player) {}
+    pub fn apply(self, player: &mut Player) {
+        player.add_after_effect(AfterEffect::SetPlay(self.backup_play));
+        player.add_after_effect(AfterEffect::SetTempo(self.backup_tempo));
+        player.add_after_effect(AfterEffect::SetReverse(self.backup_reverse));
+    }
 }
 
 // AfterEffects are getting executed in the end of [`Player::process()`]
@@ -69,8 +70,9 @@ pub enum PlayerError {
 
 #[derive(Debug, Clone, Default)]
 pub struct PlayerAutomationParameters {
-    gain: AutomationParameter,
-    jogwheel_tempo: AutomationParameter,
+    gain: AutomationParameter<f32>,
+    jogwheel_tempo: AutomationParameter<f32>,
+    play: AutomationParameter<bool>,
 }
 
 pub struct Player {
@@ -85,10 +87,20 @@ pub struct Player {
 
     /// Size of frame requested by audio host
     frame_size: usize,
+
     /// Size of currently processed audio chunk
     chunk_size: usize,
+
     /// Current sample rate requested by audio host
     sample_rate_out: usize,
+
+    /// Sample position of start of current slice
+    /// Gets set before a slice is computed
+    slice_start: usize,
+
+    /// Sample position of end of current slice
+    /// Gets set before a slice is computed
+    slice_end: usize,
 
     /// If set this allows to linearly ramp up or down the
     /// volume of the next buffer
@@ -97,11 +109,11 @@ pub struct Player {
     is_nudging: Option<Nudging>,
     is_jogwheel_play: Option<JogwheelState>,
 
-    // /// Queue of [`AfterEffect`]. See [`AfterEffect`] for more details.
-    // ///
-    // /// Currently this is limited to 16 effects and in case of an
-    // /// overrun the player will panic. We might want to increase this
-    // /// at some point and probably switch to an rtrb.
+    /// Queue of [`AfterEffect`]. See [`AfterEffect`] for more details.
+    ///
+    /// Currently this is limited to 16 effects and in case of an
+    /// overrun the player will panic. We might want to increase this
+    /// at some point and probably switch to an rtrb.
     after_effects: Queue<AfterEffect, 16>,
     events: Queue<PlayerEvent, 16>,
 
@@ -136,6 +148,8 @@ impl Player {
             frame_size: 0,
             chunk_size: 0,
             sample_rate_out: 0,
+            slice_start: 0,
+            slice_end: 0,
             temp_buffer_a_left,
             temp_buffer_a_right,
 
@@ -206,6 +220,8 @@ impl Player {
         let mut end_pos = frame_size;
         macro_rules! write_audio_samples {
             () => {{
+                self.slice_start = start_pos;
+                self.slice_end = end_pos;
                 self.process_slice(
                     sample_rate_out,
                     &mut buffer_left[start_pos..end_pos],
