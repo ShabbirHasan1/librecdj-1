@@ -5,15 +5,21 @@ use tracing::{span, Level};
 
 use crate::{
     command::{Direction, Position, TempoKind},
+    parameter::AutomationParameter,
     queue::Queue,
-    ramping::Ramping,
+    ramping::{ramp, Ramping},
     resampler::{Resampler, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
+    scheduler::{
+        Scheduler, Singular, SingularCommand, Span, SpanCommandGain, SpanEnd, SpanOrSingularCommand,
+    },
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
     BeatSizeKind, Conditional, CueKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, PlayerEvent,
-    ResizeKind, Unit,
+    RelativeSampleTime, ResizeKind, Unit,
 };
+
+const RAMP_TIME_MS: usize = 2000;
 
 #[derive(Clone, Copy, Debug)]
 struct Nudging {
@@ -31,11 +37,7 @@ struct JogwheelState {
 }
 
 impl JogwheelState {
-    pub fn apply(self, player: &mut Player) {
-        player.add_after_effect(AfterEffect::SetPlay(self.backup_play));
-        player.add_after_effect(AfterEffect::SetTempo(self.backup_tempo));
-        player.add_after_effect(AfterEffect::SetReverse(self.backup_reverse));
-    }
+    pub fn apply(self, player: &mut Player) {}
 }
 
 // AfterEffects are getting executed in the end of [`Player::process()`]
@@ -65,32 +67,41 @@ pub enum PlayerError {
     Resampler(#[from] rubato::ResampleError),
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct PlayerAutomationParameters {
+    gain: AutomationParameter,
+    jogwheel_tempo: AutomationParameter,
+}
+
 pub struct Player {
     pub state: PlayerState,
     pub sample_loader: SampleLoader,
     pub resampler: Resampler,
+    pub automation_parameters: PlayerAutomationParameters,
 
-    // Some temporary buffers that we need for resampling & looping
+    /// Some temporary buffers that we need for resampling & looping
     temp_buffer_a_left: Vec<f32>,
     temp_buffer_a_right: Vec<f32>,
 
-    // Size of frame requested by audio host
+    /// Size of frame requested by audio host
     frame_size: usize,
-    // Size of currently processed audio chunk
+    /// Size of currently processed audio chunk
     chunk_size: usize,
+    /// Current sample rate requested by audio host
+    sample_rate_out: usize,
 
-    // If set this allows to linearly ramp up or down the
-    // volume of the next buffer
+    /// If set this allows to linearly ramp up or down the
+    /// volume of the next buffer
     ramping: Option<Ramping>,
 
     is_nudging: Option<Nudging>,
     is_jogwheel_play: Option<JogwheelState>,
 
-    // Queue of [`AfterEffect`]. See [`AfterEffect`] for more details.
-    //
-    // Currently this is limited to 16 effects and in case of an
-    // overrun the player will panic. We might want to increase this
-    // at some point and probably switch to an rtrb.
+    // /// Queue of [`AfterEffect`]. See [`AfterEffect`] for more details.
+    // ///
+    // /// Currently this is limited to 16 effects and in case of an
+    // /// overrun the player will panic. We might want to increase this
+    // /// at some point and probably switch to an rtrb.
     after_effects: Queue<AfterEffect, 16>,
     events: Queue<PlayerEvent, 16>,
 
@@ -124,6 +135,7 @@ impl Player {
 
             frame_size: 0,
             chunk_size: 0,
+            sample_rate_out: 0,
             temp_buffer_a_left,
             temp_buffer_a_right,
 
@@ -134,8 +146,8 @@ impl Player {
 
             after_effects: Queue::new(),
             events: Queue::new(),
-
             command_queue: VecDeque::with_capacity(32),
+            automation_parameters: Default::default(),
         }
     }
 
@@ -163,6 +175,16 @@ impl Player {
         player
     }
 
+    pub fn update(&mut self) {
+        // Update the sample loader if needed
+        if let Some(samples) = self.sample_loader.receive_samples() {
+            debug!("Sample loader has fresh samples for us");
+            // Sample loader got updated, apply file info to our state
+
+            self.command(0, PlayerCommand::LoadSamples(samples));
+        }
+    }
+
     /// Proceed the player & fill the buffer
     /// This method is realtime safe, and if not it's a bug.
     pub fn proceed_and_fill_buffer(
@@ -176,6 +198,7 @@ impl Player {
         // debug!("proceed_and_fill_buffer()");
 
         self.frame_size = frame_size;
+        self.sample_rate_out = sample_rate_out;
         //trace!("frame_size: {}", frame_size);
 
         let mut wrote_already = false;
@@ -190,7 +213,7 @@ impl Player {
                 );
                 wrote_already = true;
             }};
-        }
+        };
 
         // We iterate over the command queue and slice the frame.
         // Imagine we have a queue with [(128, Command::A),(128, Command::B), (251, Command:C)]
@@ -242,6 +265,7 @@ impl Player {
     }
 
     /// Write the resampled samples for this slice
+    #[allow(clippy::too_many_arguments)]
     fn process_slice(
         &mut self,
         // Sample rate requested by audio host
@@ -253,32 +277,15 @@ impl Player {
         // TODO: Rename this to slice_size ?
         let chunk_size = buffer_slice_left.len();
         self.chunk_size = chunk_size;
-
-        // Guard against writing zero samples
         if chunk_size == 0 {
+            // Guard against writing zero samples
             return;
-        }
-
-        // Update the sample loader if needed
-        if self.sample_loader.update() {
-            debug!("Updating sample loader");
-            // Sample loader got updated, apply file info to our state
-            self.state.file_info = Some(FileInfo {
-                count_samples: self.sample_loader.samples.as_ref().unwrap().count_samples,
-                sample_rate: self.sample_loader.samples.as_ref().unwrap().rate,
-            });
-            // Also enable ramping to make sure we are not getting any clicks
-            self.ramping = Some(Ramping::Up);
-
-            // Also add event for consumers of libplayer
-            self.events.push(PlayerEvent::FileLoaded).unwrap();
         }
 
         let sample_rate_in = match &self.sample_loader.samples {
             Some(samples) => samples.rate,
-            // Guard against file not loaded
             None => {
-                // Fill buffer with zeros
+                // File not loaded yet, fill buffer with zeros
                 buffer_slice_left.fill(0.0);
                 buffer_slice_right.fill(0.0);
 
@@ -474,6 +481,36 @@ impl Player {
         self.apply_all_after_effects();
     }
 
+    /// Update the tempo in state and resampler
+    pub fn set_tempo(&mut self, tempo: f32, ramp: bool) {
+        let tempo = tempo as f64;
+        if tempo > MAX_TEMPO_RATIO {
+            warn!("Setting tempo greater then MAX_TEMPO_RATIO");
+        }
+        if tempo < MIN_TEMPO_RATIO {
+            warn!("Setting tempo smaller then MIN_TEMPO_RATIO");
+        }
+        let tempo = tempo.clamp(MIN_TEMPO_RATIO, MAX_TEMPO_RATIO);
+        self.state.tempo = tempo as f32;
+
+        #[allow(clippy::expect_used)]
+        self.resampler
+            .set_tempo(tempo as f64, ramp)
+            .expect("Failed applying tempo");
+    }
+
+    pub fn event(&mut self) -> Option<PlayerEvent> {
+        self.events.pop()
+    }
+
+    pub fn command(&mut self, time: usize, command: PlayerCommand) {
+        debug!("time={time} command={command:?}");
+        if self.command_queue.len() == self.command_queue.capacity() {
+            warn!("Command queue over capacity. Reallocating and probably xrun!");
+        }
+        self.command_queue.push_back((time, command));
+    }
+
     // Add an [`AfterEffect`] to the after effects queue
     fn add_after_effect(&mut self, effect: AfterEffect) {
         if let Err(_err) = self.after_effects.push(effect) {
@@ -513,23 +550,6 @@ impl Player {
             AfterEffect::SetReverse(reverse) => self.state.reverse = *reverse,
             AfterEffect::UnsetJogwheelIsPlay() => self.is_jogwheel_play = None,
         }
-    }
-
-    /// Update the tempo in state and resampler
-    pub fn set_tempo(&mut self, tempo: f32, ramp: bool) {
-        self.state.tempo = self
-            .resampler
-            .set_tempo(tempo as f64, ramp)
-            .expect("Failed applying tempo") as f32;
-    }
-
-    pub fn event(&mut self) -> Option<PlayerEvent> {
-        self.events.pop()
-    }
-
-    /// Pushed an command with it's timestamp to the internal [`TimeQueue`]
-    pub fn command(&mut self, time: u32, command: PlayerCommand) {
-        self.command_queue.push_back((time as usize, command))
     }
 
     /// Apply command. This changes the internal state to reflect whatever
@@ -633,7 +653,11 @@ impl Player {
                     self.ramping = Some(Ramping::Down);
                     self.add_after_effect(AfterEffect::SetPlayposition(0));
 
-                    self.add_after_effect(AfterEffect::SetPlay(play.unwrap_or(false)));
+                    self.add_after_effect(AfterEffect::SetPlay(if let Some(play) = play {
+                        play
+                    } else {
+                        false
+                    }));
                     self.add_after_effect(AfterEffect::SetCue(false));
                     self.add_after_effect(AfterEffect::SetCuePosition(0));
                     self.add_after_effect(AfterEffect::SetLoopState(None));
@@ -766,7 +790,7 @@ impl Player {
                 }
             },
             PlayerCommand::Loop(loop_kind) => match loop_kind {
-                LoopKind::Set(conditional, loop_position) => {
+                LoopKind::Set(enable, loop_position) => {
                     let sample_rate = match self.state.file_info {
                         Some(file_info) => file_info.sample_rate,
                         None => {
@@ -775,10 +799,10 @@ impl Player {
                         }
                     };
 
-                    let enabled = match conditional {
-                        Conditional::Enable => true,
-                        Conditional::Disable => false,
-                        Conditional::Toggle => {
+                    let enabled = match enable {
+                        crate::Conditional::Enable => true,
+                        crate::Conditional::Disable => false,
+                        crate::Conditional::Toggle => {
                             if let Some(loop_state) = self.state.looping {
                                 !loop_state.enabled
                             } else {
@@ -1051,13 +1075,29 @@ impl Player {
                     )))
                 }
             },
+            PlayerCommand::LoadSamples(samples) => {
+                debug!("Updating sample loader");
+                // Sample loader got updated, apply file info to our state
+                self.state.file_info = Some(FileInfo {
+                    count_samples: samples.count_samples,
+                    sample_rate: samples.rate,
+                });
+                // Also enable ramping to make sure we are not getting any clicks
+                self.ramping = Some(Ramping::Up);
+                if let Err(err) = self.sample_loader.load_samples(Some(samples)) {
+                    error!("PlayerCommand::LoadSamples: sample_loader.load_samples(..) failed. err={err:?}");
+                };
+
+                // Also add event
+                self.events.push(PlayerEvent::FileLoaded).unwrap();
+            }
         }
     }
 
     pub fn clone_from_player(&mut self, clone_player: &Player) -> Result<(), PlayerError> {
         clone_player.state.clone_into(&mut self.state);
         self.sample_loader
-            .load_samples(&clone_player.sample_loader.samples)?;
+            .load_samples(clone_player.sample_loader.samples.clone())?;
         self.resampler
             .set_tempo(clone_player.state.tempo as f64, false)?;
         Ok(())

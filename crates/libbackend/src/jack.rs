@@ -156,6 +156,8 @@ impl jack::ProcessHandler for JackProcessHandler {
         let sample_rate_out = client.sample_rate();
         let frame_count = ps.last_frame_time();
         self.audio_engine.set_frame_count(frame_count);
+
+        self.audio_engine.update();
         // Get all midi out writers in advance as they
         // clean the midi buffer whenever a new one is get.
         let mut midi_writers: Vec<MidiWriter<'_>> = self

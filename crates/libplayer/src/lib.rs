@@ -3,6 +3,7 @@ mod macros;
 mod command;
 pub mod csv_writer;
 mod event;
+mod parameter;
 mod player;
 mod queue;
 mod ramping;

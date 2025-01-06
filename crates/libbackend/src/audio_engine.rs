@@ -153,7 +153,7 @@ impl AudioEngine {
                 time,
                 command,
             } => match self.decks.get_mut(deck_index) {
-                Some(deck) => deck.command(time, command),
+                Some(deck) => deck.command(time as usize, command),
                 None => error!("Invalid deck index: {deck_index}"),
             },
 
@@ -168,7 +168,7 @@ impl AudioEngine {
             AudioEngineCommand::AllDecks { time, command } => self
                 .decks
                 .iter_mut()
-                .for_each(|d| d.command(time, command.clone())),
+                .for_each(|d| d.command(time as usize, command.clone())),
             AudioEngineCommand::CloneDeck { from, to } => {
                 if from == to {
                     return;
@@ -188,6 +188,10 @@ impl AudioEngine {
     }
     pub fn frame_size(&self) -> usize {
         self.frame_size
+    }
+
+    pub fn update(&mut self) {
+        self.decks.iter_mut().for_each(|d| d.update());
     }
 
     pub fn process(

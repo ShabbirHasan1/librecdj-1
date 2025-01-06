@@ -186,7 +186,6 @@ impl Backend {
                             play: Some(play),
                         },
                     );
-                    self.deck_command(deck_index, PlayerCommand::Play(Some(play), None));
 
                     if let Some(metadata) = &metadata {
                         self.state.decks[deck_index].metadata = metadata.clone().into();

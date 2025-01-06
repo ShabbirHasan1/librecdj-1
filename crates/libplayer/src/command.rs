@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::state::PlayerStateMetadata;
+use crate::{sample_loader::Samples, state::PlayerStateMetadata};
 
 /// Different ways to modify the [`crate::Player`]
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -37,6 +37,7 @@ pub enum PlayerCommand {
         /// Set to Some(true) to play immediatly after loaded
         play: Option<bool>,
     },
+    LoadSamples(Samples),
     Nudge(NudgeKind),
     Loop(LoopKind),
     JogWheel(JogWheelKind),

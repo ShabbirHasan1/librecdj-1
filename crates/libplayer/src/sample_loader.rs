@@ -6,6 +6,7 @@ use std::{
 };
 
 use rtrb::{Consumer, Producer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use symphonia::core::{
     audio::SampleBuffer,
     codecs::{DecoderOptions, CODEC_TYPE_NULL},
@@ -17,11 +18,41 @@ use thiserror::Error;
 
 const LOADER_REQUEST_INTERVAL: Duration = Duration::from_millis(30);
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Samples {
     pub samples: Arc<Vec<Vec<f32>>>,
     pub rate: usize,
     pub count_samples: usize,
+}
+impl Serialize for Samples {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        unreachable!("Not implemented")
+    }
+}
+
+impl<'de> Deserialize<'de> for Samples {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        unreachable!("Not implemented")
+    }
+}
+
+impl std::fmt::Debug for Samples {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        #[derive(Debug)]
+        struct Hidden(String);
+
+        f.debug_struct("Samples")
+            .field("samples", &Hidden("...".into()))
+            .field("rate", &self.rate)
+            .field("count_samples", &self.count_samples)
+            .finish()
+    }
 }
 
 impl Samples {
@@ -117,12 +148,8 @@ impl SampleLoader {
     }
 
     /// Update the sample loader if needed (so there's new samples to be received)
-    pub fn update(&mut self) -> bool {
-        if let Ok(samples) = self.recv_samples.pop() {
-            self.samples = Some(samples);
-            return true;
-        }
-        false
+    pub fn receive_samples(&mut self) -> Option<Samples> {
+        self.recv_samples.pop().ok()
     }
 
     pub fn load(&mut self, path: String) -> Result<(), SampleLoaderError> {
@@ -142,9 +169,9 @@ impl SampleLoader {
         }
     }
 
-    pub fn load_samples(&mut self, samples: &Option<Samples>) -> Result<(), SampleLoaderError> {
+    pub fn load_samples(&mut self, samples: Option<Samples>) -> Result<(), SampleLoaderError> {
         self.drop_self_samples();
-        self.samples = samples.clone();
+        self.samples = samples;
 
         Ok(())
     }

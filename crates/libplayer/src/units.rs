@@ -35,9 +35,21 @@ impl DerefMut for Bpm {
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
 pub struct RelativeSampleTime(pub usize);
 
+impl std::fmt::Display for RelativeSampleTime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
 impl From<usize> for RelativeSampleTime {
     fn from(value: usize) -> Self {
         Self(value)
+    }
+}
+
+impl From<i32> for RelativeSampleTime {
+    fn from(value: i32) -> Self {
+        Self(value.try_into().unwrap())
     }
 }
 
@@ -56,6 +68,12 @@ impl std::ops::Sub for RelativeSampleTime {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self::Output {
+        if rhs.0 > self.0 {
+            panic!(
+                "Tried to subtract with overflow!! rhs={} self={}",
+                rhs.0, self.0
+            );
+        }
         std::ops::Sub::sub(self.0, rhs.0).into()
     }
 }
@@ -73,5 +91,31 @@ impl std::ops::Mul for RelativeSampleTime {
 
     fn mul(self, rhs: Self) -> Self::Output {
         std::ops::Mul::mul(self.0, rhs.0).into()
+    }
+}
+
+impl std::ops::Add for RelativeSampleTime {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        std::ops::Add::add(self.0, rhs.0).into()
+    }
+}
+
+impl std::ops::AddAssign for RelativeSampleTime {
+    fn add_assign(&mut self, rhs: Self) {
+        self.0 += rhs.0
+    }
+}
+
+impl std::ops::SubAssign for RelativeSampleTime {
+    fn sub_assign(&mut self, rhs: Self) {
+        self.0 -= rhs.0
+    }
+}
+
+impl std::cmp::Ord for RelativeSampleTime {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0.cmp(&other.0)
     }
 }
