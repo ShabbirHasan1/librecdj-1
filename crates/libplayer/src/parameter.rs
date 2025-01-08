@@ -13,7 +13,7 @@ pub struct SpanEnd {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-enum ValueAt<T> {
+pub enum ValueAt<T> {
     Real(usize, T),
     Interpolated(usize, T),
     NotAvailable,

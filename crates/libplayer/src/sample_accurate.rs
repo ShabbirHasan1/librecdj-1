@@ -1,7 +1,9 @@
 use std::{collections::VecDeque, convert::Into, ops::Range};
 
 use crate::{
-    parameter::{AutomationParameter, AutomationParameterQueueTrait, AutomationParameterTrait},
+    parameter::{
+        AutomationParameter, AutomationParameterQueueTrait, AutomationParameterTrait, ValueAt,
+    },
     RelativeSampleTime,
 };
 
@@ -94,11 +96,16 @@ where
 
     fn advance_until(&mut self, advance_time: RelativeSampleTime) {
         println!("hello2");
-        if let Some(pos) = self.insert_interpolated_point(advance_time + 1.into()) {
-            self.queue.drain(0..pos);
-            self.queue
-                .iter_mut()
-                .for_each(|(time, _)| time.saturating_sub_assign(advance_time));
+        match self.value_at2(advance_time) {
+            ValueAt::Real(pos, _) | ValueAt::Interpolated(pos, _) => {
+                println!("pos={pos}");
+                let pos = pos.min(self.queue.len().saturating_sub(1));
+                self.queue.drain(0..pos);
+                self.queue
+                    .iter_mut()
+                    .for_each(|(time, _)| time.saturating_sub_assign(advance_time));
+            }
+            ValueAt::NotAvailable => (),
         }
     }
 }
@@ -187,14 +194,46 @@ mod tests {
 
     #[test]
     fn check_sample_accurate_automatable_parameter() {
+        // Case 1
+        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        parameter_a.insert_point(1, 0.0);
+        parameter_a.insert_point(4, 42.0);
+
+        assert_eq!(parameter_a.front_time(), Some(1.into()));
+        parameter_a.advance_until(4.into());
+        assert_eq!(parameter_a.queue, vec![(0.into(), 42.0)]);
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 2
         let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);
 
         assert_eq!(parameter_a.front_time(), Some(1.into()));
         parameter_a.advance_until(1.into());
-        assert_eq!(parameter_a.queue, vec![(3.into(), 42.0)]);
-        assert_eq!(parameter_a.front_time(), Some(3.into()));
+        assert_eq!(parameter_a.queue, vec![(0.into(), 0.0), (3.into(), 42.0)]);
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 3
+        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        parameter_a.insert_point(0, 42.0);
+
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+        parameter_a.advance_until(100.into());
+        assert_eq!(parameter_a.queue, vec![(0.into(), 42.0)]);
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 3
+        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        parameter_a.insert_point(0, 42.0);
+        parameter_a.insert_point(1, 44.0);
+        parameter_a.insert_point(12, 300.0);
+        parameter_a.insert_point(100, 12.0);
+
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+        parameter_a.advance_until(102.into());
+        assert_eq!(parameter_a.queue, vec![(0.into(), 12.0)]);
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
     }
 
     #[test]
