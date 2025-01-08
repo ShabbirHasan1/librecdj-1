@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::{borrow::BorrowMut, collections::VecDeque};
 
 use thiserror::Error;
 use tracing::{span, Level};
@@ -9,6 +9,7 @@ use crate::{
     queue::Queue,
     ramping::{ramp, Ramping},
     resampler::{Resampler, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
+    sample_accurate::SampleAccurateTrait,
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
@@ -238,6 +239,11 @@ impl Player {
         // - 128..251 apply Command::A & B
         // - 251..frame_size Command::C
         loop {
+            let time = self
+                .automation_parameters
+                .jogwheel_tempo
+                .zip(&mut self.command_queue)
+                .front_time();
             let (time, command) = match self.command_queue.pop_front() {
                 Some(r) => r,
                 None => {

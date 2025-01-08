@@ -1,5 +1,7 @@
 use std::ops::{Deref, DerefMut};
 
+use num_traits::ops::saturating;
+
 #[derive(Clone, Debug, Copy)]
 pub struct Bpm(pub f32);
 
@@ -34,6 +36,16 @@ impl DerefMut for Bpm {
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
 pub struct RelativeSampleTime(pub usize);
+
+impl RelativeSampleTime {
+    pub fn saturating_sub<RHS: Into<Self>>(&self, rhs: RHS) -> Self {
+        let rhs: Self = rhs.into();
+        self.0.saturating_sub(rhs.0).into()
+    }
+    pub fn saturating_sub_assign<RHS: Into<Self>>(&mut self, rhs: RHS) {
+        *self = self.saturating_sub(rhs);
+    }
+}
 
 impl std::fmt::Display for RelativeSampleTime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

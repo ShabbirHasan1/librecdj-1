@@ -4,7 +4,7 @@ pub struct Queue<T, const S: usize>
 where
     T: Copy,
 {
-    queue: [Option<T>; S],
+    pub(crate) queue: [Option<T>; S],
 }
 
 impl<T, const S: usize> Queue<T, S>
