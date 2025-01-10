@@ -36,12 +36,28 @@ pub enum PlayerCommand {
         path: String,
         /// Set to Some(true) to play immediatly after loaded
         play: Option<bool>,
+
+        /// Metadata
+        metadata: Option<PlayerStateMetadata>,
+        sync_bpm: Option<f32>,
     },
-    LoadSamples(Samples),
+    LoadSamples {
+        /// Path to file
+        // TODO: Shall this be a [`std::path::Path`] ?
+        path: String,
+        /// Set to Some(true) to play immediatly after loaded
+        play: Option<bool>,
+        samples: Samples,
+
+        /// Metadata
+        metadata: Option<PlayerStateMetadata>,
+        sync_bpm: Option<f32>,
+    },
+    SetSamples(Samples),
+    SetMetadata(PlayerStateMetadata),
     Nudge(NudgeKind),
     Loop(LoopKind),
     JogWheel(JogWheelKind),
-    SetMetadata(PlayerStateMetadata),
 }
 
 /// A generic time unit container.

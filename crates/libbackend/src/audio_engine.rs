@@ -217,36 +217,16 @@ impl AudioEngine {
             self.frame_size = out_deck_a_l.len();
             let decks = &mut self.decks;
             decks[0]
-                .proceed_and_fill_buffer(
-                    out_deck_a_l,
-                    out_deck_a_r,
-                    sample_rate_out,
-                    self.frame_size,
-                )
+                .process(out_deck_a_l, out_deck_a_r, sample_rate_out, self.frame_size)
                 .expect("failed");
             decks[1]
-                .proceed_and_fill_buffer(
-                    out_deck_b_l,
-                    out_deck_b_r,
-                    sample_rate_out,
-                    self.frame_size,
-                )
+                .process(out_deck_b_l, out_deck_b_r, sample_rate_out, self.frame_size)
                 .expect("failed");
             decks[2]
-                .proceed_and_fill_buffer(
-                    out_deck_c_l,
-                    out_deck_c_r,
-                    sample_rate_out,
-                    self.frame_size,
-                )
+                .process(out_deck_c_l, out_deck_c_r, sample_rate_out, self.frame_size)
                 .expect("failed");
             decks[3]
-                .proceed_and_fill_buffer(
-                    out_deck_d_l,
-                    out_deck_d_r,
-                    sample_rate_out,
-                    self.frame_size,
-                )
+                .process(out_deck_d_l, out_deck_d_r, sample_rate_out, self.frame_size)
                 .expect("failed");
         }
 

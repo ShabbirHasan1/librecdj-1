@@ -1,6 +1,6 @@
 use libplayer::{
     BeatPosition, Conditional, LoopKind, LoopSize, PlayerCommand, PlayerStateMetadata, Position,
-    TempoKind, Unit,
+    SampleLoader, TempoKind, Unit,
 };
 use rtrb::{Consumer, Producer};
 use serde::{Deserialize, Serialize};
@@ -123,6 +123,7 @@ impl Backend {
             to_audio_mpsc_tx,
             from_audio_mpsc_rx,
             from_audio_mpsc_tx,
+
             state: State::default(),
             library: Library::new(),
             keyboard_bindings,
@@ -182,26 +183,16 @@ impl Backend {
                     self.deck_command(
                         deck_index,
                         PlayerCommand::Load {
+                            metadata: metadata.clone().map(|m| PlayerStateMetadata { bpm: m.bpm }),
                             path: path.clone(),
                             play: Some(play),
+                            sync_bpm,
                         },
                     );
 
                     if let Some(metadata) = &metadata {
                         self.state.decks[deck_index].metadata = metadata.clone().into();
                     }
-                    let bpm = metadata.and_then(|m| m.bpm);
-                    if let (Some(bpm), Some(sync_bpm)) = (bpm, sync_bpm) {
-                        let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
-                        self.deck_command(
-                            deck_index,
-                            PlayerCommand::Tempo(libplayer::TempoKind::Absolute(tempo)),
-                        );
-                    }
-                    self.deck_command(
-                        deck_index,
-                        PlayerCommand::SetMetadata(PlayerStateMetadata { bpm }),
-                    );
                 }
             }
         }
@@ -508,10 +499,6 @@ impl Backend {
     pub fn selected_deck(&self) -> usize {
         self.state.selected_deck_index
     }
-}
-
-fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {
-    target_bpm / original_bpm
 }
 
 #[cfg(test)]

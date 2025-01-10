@@ -71,6 +71,12 @@ impl Into<f32> for RelativeSampleTime {
     }
 }
 
+impl Into<usize> for RelativeSampleTime {
+    fn into(self) -> usize {
+        self.0
+    }
+}
+
 impl PartialOrd for RelativeSampleTime {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         PartialOrd::partial_cmp(&self.0, &other.0)

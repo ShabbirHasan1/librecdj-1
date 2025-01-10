@@ -16,7 +16,30 @@ use symphonia::core::{
 
 use thiserror::Error;
 
+use crate::PlayerStateMetadata;
+
 const LOADER_REQUEST_INTERVAL: Duration = Duration::from_millis(30);
+
+enum SendTask {
+    LoadSamples {
+        path: String,
+        metadata: Option<PlayerStateMetadata>,
+        play: Option<bool>,
+        sync_bpm: Option<f32>,
+    },
+    DropSamples {
+        samples: Samples,
+    },
+}
+
+#[derive(Clone, PartialEq)]
+pub struct SamplesLoaded {
+    pub path: String,
+    pub metadata: Option<PlayerStateMetadata>,
+    pub samples: Samples,
+    pub play: Option<bool>,
+    pub sync_bpm: Option<f32>,
+}
 
 #[derive(Clone, PartialEq)]
 pub struct Samples {
@@ -82,8 +105,8 @@ pub enum SampleLoaderError {
 
 pub struct SampleLoader {
     pub samples: Option<Samples>,
-    recv_samples: Consumer<Samples>,
-    send_task: Producer<Task>,
+    recv_task: Consumer<SamplesLoaded>,
+    send_task: Producer<SendTask>,
 }
 
 impl Default for SampleLoader {
@@ -93,26 +116,37 @@ impl Default for SampleLoader {
 }
 impl SampleLoader {
     pub fn new() -> Self {
-        let (send_task, mut recv_task) = rtrb::RingBuffer::<Task>::new(2);
-        let (mut send_samples, recv_samples) = rtrb::RingBuffer::<Samples>::new(2);
+        let (send_send_task, mut recv_send_task) = rtrb::RingBuffer::<SendTask>::new(2);
+        let (mut send_recv_task, recv_recv_task) = rtrb::RingBuffer::<SamplesLoaded>::new(2);
 
         std::thread::spawn(move || loop {
             let interval_start = SystemTime::now();
-            if let Ok(task) = recv_task.pop() {
+            if let Ok(task) = recv_send_task.pop() {
                 match task {
-                    Task::LoadSamples { path } => {
+                    SendTask::LoadSamples {
+                        path,
+                        metadata,
+                        play,
+                        sync_bpm,
+                    } => {
                         let samples = log_error_ok!(
                             load_samples_from_audio_file(&path),
                             "Failed loading samples: {:?}"
                         );
                         if let Some(samples) = samples {
                             log_error_ok!(
-                                send_samples.push(samples),
+                                send_recv_task.push(SamplesLoaded {
+                                    path,
+                                    metadata,
+                                    samples,
+                                    play,
+                                    sync_bpm
+                                }),
                                 "Error sending samples back to loader: {:?}"
                             );
                         }
                     }
-                    Task::DropSamples { samples } => {
+                    SendTask::DropSamples { samples } => {
                         // As samples is an Arc<> it might get freed here.
                         // But maybe also in the ui thread. If this causes
                         // problems, we should switch to basedrop
@@ -132,28 +166,39 @@ impl SampleLoader {
 
         Self {
             samples: None,
-            recv_samples,
-            send_task,
+            recv_task: recv_recv_task,
+            send_task: send_send_task,
         }
     }
 
     pub fn from_samples(samples: Samples) -> Self {
-        let (send_task, _recv_task) = rtrb::RingBuffer::<Task>::new(2);
-        let (_send_samples, recv_samples) = rtrb::RingBuffer::<Samples>::new(2);
+        let (send_send_task, _recv_send_task) = rtrb::RingBuffer::<SendTask>::new(2);
+        let (_send_recv_task, recv_recv_task) = rtrb::RingBuffer::<SamplesLoaded>::new(2);
         Self {
             samples: Some(samples),
-            recv_samples,
-            send_task,
+            recv_task: recv_recv_task,
+            send_task: send_send_task,
         }
     }
 
     /// Update the sample loader if needed (so there's new samples to be received)
-    pub fn receive_samples(&mut self) -> Option<Samples> {
-        self.recv_samples.pop().ok()
+    pub fn receive_samples(&mut self) -> Option<SamplesLoaded> {
+        self.recv_task.pop().ok()
     }
 
-    pub fn load(&mut self, path: String) -> Result<(), SampleLoaderError> {
-        if let Err(_err) = self.send_task.push(Task::LoadSamples { path }) {
+    pub fn load(
+        &mut self,
+        path: String,
+        metadata: Option<PlayerStateMetadata>,
+        play: Option<bool>,
+        sync_bpm: Option<f32>,
+    ) -> Result<(), SampleLoaderError> {
+        if let Err(_err) = self.send_task.push(SendTask::LoadSamples {
+            path,
+            metadata,
+            play,
+            sync_bpm,
+        }) {
             debug!("Failed sending Task::LoadSamples: {}", _err);
             return Err(SampleLoaderError::FullTaskQueue);
         }
@@ -163,7 +208,7 @@ impl SampleLoader {
 
     pub fn drop_self_samples(&mut self) {
         if let Some(samples) = self.samples.take() {
-            if let Err(_err) = self.send_task.push(Task::DropSamples { samples }) {
+            if let Err(_err) = self.send_task.push(SendTask::DropSamples { samples }) {
                 debug!("Failed sending Task::DropSamples: {}", _err);
             }
         }
@@ -175,11 +220,6 @@ impl SampleLoader {
 
         Ok(())
     }
-}
-
-enum Task {
-    LoadSamples { path: String },
-    DropSamples { samples: Samples },
 }
 
 /// Load a whole audio file into memory

@@ -7,6 +7,7 @@ use crate::{
     RelativeSampleTime,
 };
 
+#[derive(Debug)]
 pub struct SampleAccurateZip<'a, 'b, A, B>
 where
     A: SampleAccurateTrait,
@@ -95,13 +96,12 @@ where
     }
 
     fn advance_until(&mut self, advance_time: RelativeSampleTime) {
-        println!("hello2");
         match self.value_at2(advance_time) {
             ValueAt::Real(pos, _) | ValueAt::Interpolated(pos, _) => {
                 println!("pos={pos}");
-                let pos = pos.min(self.queue.len().saturating_sub(1));
-                self.queue.drain(0..pos);
-                self.queue
+                let pos = pos.min(self.queue().len().saturating_sub(1));
+                self.queue_mut().drain(0..pos);
+                self.queue_mut()
                     .iter_mut()
                     .for_each(|(time, _)| time.saturating_sub_assign(advance_time));
             }
@@ -110,8 +110,9 @@ where
     }
 }
 
-impl<T, IntoRelativeSampleTime2: Into<RelativeSampleTime> + Copy> SampleAccurateTrait
-    for VecDeque<(IntoRelativeSampleTime2, T)>
+impl<T> SampleAccurateTrait for VecDeque<(RelativeSampleTime, T)>
+where
+    Self: std::fmt::Debug,
 {
     fn front_time(&self) -> Option<RelativeSampleTime> {
         self.front().map(|(time, _)| time.to_owned().into())
@@ -131,7 +132,6 @@ impl<T, IntoRelativeSampleTime2: Into<RelativeSampleTime> + Copy> SampleAccurate
     }
 
     fn advance_until(&mut self, advance_time: RelativeSampleTime) {
-        println!("hello1");
         let advance_pos = self.iter().position(|x| match x {
             (time, _) if Into::<RelativeSampleTime>::into(*time) == advance_time => true,
             (time, _) if Into::<RelativeSampleTime>::into(*time) > advance_time => {
@@ -140,11 +140,14 @@ impl<T, IntoRelativeSampleTime2: Into<RelativeSampleTime> + Copy> SampleAccurate
             }
             _ => false,
         });
+        // println!("{:#?}", self);
+        // println!("advance_pos={advance_pos:?}");
         if let Some(advance_pos) = advance_pos {
-            self.drain(0..=advance_pos);
-            // self.iter_mut()
-            //     .for_each(|(time, _)| time.saturating_sub_assign(advance_time));
+            self.drain(0..advance_pos);
         }
+        self.iter_mut().for_each(|(time, _)| {
+            *time = time.saturating_sub(advance_time);
+        });
     }
 }
 
@@ -186,9 +189,41 @@ where
     }
 }
 
+pub struct SampleAccurateIterator2 {
+    time: RelativeSampleTime,
+    until: RelativeSampleTime,
+}
+
+impl SampleAccurateIterator2 {
+    pub fn new(until: RelativeSampleTime) -> Self {
+        Self {
+            time: 0.into(),
+            until,
+        }
+    }
+
+    pub fn next<CB>(&mut self, mut cb: CB) -> Option<Range<RelativeSampleTime>>
+    where
+        CB: FnMut(RelativeSampleTime) -> Option<RelativeSampleTime>,
+    {
+        if self.time >= self.until {
+            return None;
+        }
+
+        let last_time = self.time;
+        let next_time = cb(last_time).unwrap_or(self.until).min(self.until);
+
+        self.time = next_time;
+        Some(last_time..next_time)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::{collections::VecDeque, ops::Range};
+
+    use super::{SampleAccurateIterator, SampleAccurateTrait};
+    use crate::{parameter::AutomationParameter, RelativeSampleTime};
     use pretty_assertions::assert_eq;
     use test_log::test;
 
@@ -272,6 +307,16 @@ mod tests {
     }
 
     #[test]
+    fn check_sample_accurate_advance_until_vec_deque() {
+        let mut command_queue: VecDeque<(RelativeSampleTime, i64)> = VecDeque::with_capacity(8);
+        command_queue.push_back((4.into(), 24));
+        command_queue.push_back((12.into(), 42));
+
+        command_queue.advance_until(12.into());
+        assert_eq!(command_queue, vec![(0.into(), 42)]);
+    }
+
+    #[test]
     fn check_sample_accurate_iterator_vec_deque() {
         let mut command_queue: VecDeque<(RelativeSampleTime, i64)> = VecDeque::with_capacity(8);
         command_queue.push_back((4.into(), 24));
@@ -288,6 +333,7 @@ mod tests {
         let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);
+
         let mut command_queue: VecDeque<(RelativeSampleTime, i64)> = VecDeque::with_capacity(8);
         command_queue.push_back((4.into(), 24));
         command_queue.push_back((12.into(), 42));
@@ -298,6 +344,18 @@ mod tests {
                 .next_time_after(time))
             .collect::<Vec<Range<RelativeSampleTime>>>(),
             vec![0.into()..1.into(), 1.into()..4.into(), 4.into()..12.into()]
+        );
+
+        parameter_a.zip(&mut command_queue).advance_until(24.into());
+
+        println!("{:#?}", parameter_a.queue);
+        println!("{:#?}", command_queue);
+        assert_eq!(
+            SampleAccurateIterator::new(12.into(), |time| parameter_a
+                .zip(&mut command_queue)
+                .next_time_after(time))
+            .collect::<Vec<Range<RelativeSampleTime>>>(),
+            vec![0.into()..12.into()]
         );
     }
 

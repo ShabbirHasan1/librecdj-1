@@ -3,6 +3,11 @@ name = "gui"
 version = "0.5.2"
 edition = "2021"
 
+[features]
+default = ["log"]
+log = ["libbackend/log"]
+
+
 [dependencies]
 libbackend.workspace = true
 eframe.workspace = true

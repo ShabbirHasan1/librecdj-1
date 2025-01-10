@@ -1,7 +1,6 @@
 use std::{
-    borrow::Borrow,
     collections::VecDeque,
-    ops::{Range, RangeBounds, RangeInclusive},
+    ops::{Range, RangeInclusive},
 };
 
 use crate::RelativeSampleTime;
@@ -63,7 +62,7 @@ where
         let time_at: RelativeSampleTime = time.into();
         match self.find_closest_point(time_at) {
             Ok(pos) => ValueAt::Real(pos, self.queue_mut()[pos].1),
-            Err(insert_pos) if insert_pos == self.queue().len() => {
+            Err(insert_pos) if insert_pos == self.queue().len() && self.queue().len() > 1 => {
                 // Point would be after the qeueu
                 let point_before = self.queue_mut()[insert_pos - 1];
                 ValueAt::Interpolated(insert_pos, point_before.1)
@@ -132,16 +131,6 @@ where
     ) {
         self.insert_point(time.start, value.start().to_owned());
         self.insert_point(time.end, value.end().to_owned());
-    }
-
-    fn advance_by<IntoTime: Into<RelativeSampleTime> + Copy>(&mut self, advance_time: IntoTime) {
-        let advance_time: RelativeSampleTime = advance_time.into();
-        if let Some(end_pos) = self.insert_interpolated_point(advance_time) {
-            self.queue_mut().drain(0..end_pos);
-            self.queue_mut()
-                .iter_mut()
-                .for_each(|(time, value)| *time -= advance_time);
-        };
     }
 }
 
@@ -219,15 +208,12 @@ mod tests {
     use pretty_assertions::assert_eq;
     use test_log::test;
 
-    use crate::{
-        parameter::{linear_interpolation, AutomationParameterTrait},
-        RelativeSampleTime,
-    };
+    use crate::parameter::{linear_interpolation, AutomationParameterTrait};
 
     use super::AutomationParameter;
 
     #[test]
-    pub fn check_sample_accurate_parameter() {
+    pub fn check_automation_parameter() {
         let mut p = AutomationParameter::new(8);
 
         p.insert_line(0..12, 0.0..=1.0);
@@ -243,17 +229,6 @@ mod tests {
         assert_eq!(
             p.value_at(23),
             Some(linear_interpolation(1.0, 0.0, 11.0 / 12.0))
-        );
-
-        p.advance_by(2);
-
-        assert_eq!(
-            p.queue,
-            [
-                (0.into(), linear_interpolation(0.0, 1.0, 2.0 / 12.0)),
-                (10.into(), 1.0),
-                (22.into(), 0.0)
-            ]
         );
     }
 }

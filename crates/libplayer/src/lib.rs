@@ -1,6 +1,7 @@
 #[macro_use]
 mod macros;
 mod command;
+mod command_queue;
 pub mod csv_writer;
 mod event;
 mod parameter;
@@ -18,6 +19,7 @@ mod utils;
 pub use command::*;
 pub use event::*;
 pub use player::*;
+pub use sample_loader::{SampleLoader, SampleLoaderError, Samples};
 pub use state::{FileInfo, LoopState, PlayerState, PlayerStateMetadata};
 pub use units::*;
 pub use utils::{BeatPosition, HHMMSS};
