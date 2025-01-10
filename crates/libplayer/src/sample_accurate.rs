@@ -78,7 +78,7 @@ where
 
 impl<T> SampleAccurateTrait for AutomationParameter<T>
 where
-    T: Copy,
+    T: Copy + std::fmt::Debug,
     Self: AutomationParameterTrait<T>,
 {
     fn front_time(&self) -> Option<RelativeSampleTime> {
@@ -98,14 +98,20 @@ where
     fn advance_until(&mut self, advance_time: RelativeSampleTime) {
         match self.value_at2(advance_time) {
             ValueAt::Real(pos, _) | ValueAt::Interpolated(pos, _) => {
-                println!("pos={pos}");
                 let pos = pos.min(self.queue().len().saturating_sub(1));
                 self.queue_mut().drain(0..pos);
                 self.queue_mut()
                     .iter_mut()
                     .for_each(|(time, _)| time.saturating_sub_assign(advance_time));
             }
-            ValueAt::NotAvailable => (),
+            ValueAt::NotAvailable if !self.queue.is_empty() => {
+                let pos = self.queue().len().saturating_sub(1);
+                self.queue_mut().drain(0..pos);
+                self.queue_mut()
+                    .iter_mut()
+                    .for_each(|(time, _)| time.saturating_sub_assign(advance_time));
+            }
+            _ => (),
         }
     }
 }
@@ -190,14 +196,16 @@ where
 }
 
 pub struct SampleAccurateIterator2 {
-    time: RelativeSampleTime,
+    start: RelativeSampleTime,
+    end: RelativeSampleTime,
     until: RelativeSampleTime,
 }
 
 impl SampleAccurateIterator2 {
     pub fn new(until: RelativeSampleTime) -> Self {
         Self {
-            time: 0.into(),
+            start: 0.into(),
+            end: 0.into(),
             until,
         }
     }
@@ -206,15 +214,33 @@ impl SampleAccurateIterator2 {
     where
         CB: FnMut(RelativeSampleTime) -> Option<RelativeSampleTime>,
     {
-        if self.time >= self.until {
+        if self.start >= self.until {
             return None;
         }
 
-        let last_time = self.time;
-        let next_time = cb(last_time).unwrap_or(self.until).min(self.until);
+        let next_end = cb(self.end).unwrap_or(self.until).min(self.until);
 
-        self.time = next_time;
-        Some(last_time..next_time)
+        self.start = self.end;
+        self.end = next_end;
+        Some(self.start..self.end)
+    }
+
+    pub fn update<CB>(&mut self, mut cb: CB) -> Option<Range<RelativeSampleTime>>
+    where
+        CB: FnMut(RelativeSampleTime) -> Option<RelativeSampleTime>,
+    {
+        if self.start >= self.until {
+            return None;
+        }
+
+        let updated_end = cb(self.start).unwrap_or(self.until).min(self.until);
+
+        self.end = updated_end;
+        Some(self.start..self.end)
+    }
+
+    pub fn start_end(&self) -> Range<RelativeSampleTime> {
+        self.start..self.end
     }
 }
 

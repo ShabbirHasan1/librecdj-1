@@ -1,6 +1,36 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{sample_loader::Samples, state::PlayerStateMetadata};
+use crate::{
+    command_queue::CommandQueueTrait, sample_loader::Samples, state::PlayerStateMetadata,
+    LoopState, Player,
+};
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Nudging {
+    pub backup_tempo: f32,
+    pub backup_play: bool,
+    pub backup_reverse: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct JogwheelState {
+    pub is_scratch: bool,
+    pub backup_tempo: f32,
+    pub backup_play: bool,
+    pub backup_reverse: bool,
+}
+
+impl JogwheelState {
+    pub fn apply(self, player: &mut Player) {
+        player.command_queue.insert_multiple_at_time(
+            player.slice_end,
+            [
+                PlayerCommand::SetTempo(self.backup_tempo),
+                PlayerCommand::SetReverse(self.backup_reverse),
+            ],
+        )
+    }
+}
 
 /// Different ways to modify the [`crate::Player`]
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -55,6 +85,15 @@ pub enum PlayerCommand {
     },
     SetSamples(Samples),
     SetMetadata(PlayerStateMetadata),
+    SetPlay(bool),
+    SetPlayPosition(i64),
+    SetCuePosition(i64),
+    SetCue(bool),
+    SetLoopState(Option<LoopState>),
+    SetIsNudging(Option<Nudging>),
+    SetTempo(f32),
+    SetReverse(bool),
+    UnsetJogwheelIsPlay(),
     Nudge(NudgeKind),
     Loop(LoopKind),
     JogWheel(JogWheelKind),

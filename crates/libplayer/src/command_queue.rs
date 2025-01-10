@@ -12,6 +12,18 @@ pub trait CommandQueueTrait<T> {
         time: IntoTime,
         item: T,
     );
+    fn insert_multiple_at_time<
+        IntoTime: Into<RelativeSampleTime> + Clone + Copy,
+        const Size: usize,
+    >(
+        &mut self,
+        time: IntoTime,
+        items: [T; Size],
+    ) {
+        items.into_iter().for_each(|item| {
+            self.insert_at_time(time, item);
+        });
+    }
 }
 
 impl<T> CommandQueueTrait<T> for VecDeque<(RelativeSampleTime, T)> {

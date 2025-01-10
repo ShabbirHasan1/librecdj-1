@@ -12,7 +12,7 @@ pub struct FileInfo {
     pub count_samples: usize,
 }
 
-#[derive(Clone, Debug, Default, Copy)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 pub struct LoopState {
     /// Start position of loop in samples. Relative to file sample rate.
     pub start: i64,
@@ -143,7 +143,7 @@ impl PlayerState {
     /// Returns true if the playhead is in between the start and end of an enabled loop
     /// Or said otherwise: We are playing and looping
     pub fn is_playhead_inside_enabled_loop(&self) -> bool {
-        match self.looping {
+        match &self.looping {
             Some(loop_state) => {
                 loop_state.enabled && loop_state.is_playhead_in_loop(self.playhead_samples())
             }
@@ -152,7 +152,7 @@ impl PlayerState {
     }
 
     pub fn loop_length_beat(&self) -> Option<f32> {
-        let loop_state = self.looping?;
+        let loop_state = self.looping.clone()?;
 
         let initial_sample_rate = self.initial_sample_rate()? as f32;
         let initial_bpm = self.initial_bpm()?;

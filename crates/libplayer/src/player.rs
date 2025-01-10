@@ -6,6 +6,7 @@ use tracing::{span, Level};
 
 use crate::{
     command::{Direction, Position, TempoKind},
+    command_queue::CommandQueueTrait,
     parameter::{AutomationParameter, AutomationParameterTrait},
     queue::Queue,
     ramping::{ramp, Ramping},
@@ -14,50 +15,11 @@ use crate::{
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    BeatSizeKind, Conditional, CueKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, PlayerEvent,
-    PlayerStateMetadata, RelativeSampleTime, ResizeKind, Unit,
+    BeatSizeKind, Conditional, CueKind, JogwheelState, LoopKind, LoopSize, NudgeKind, Nudging,
+    PlayerCommand, PlayerEvent, PlayerStateMetadata, RelativeSampleTime, ResizeKind, Unit,
 };
 
 const RAMP_TIME_MS: f32 = 2000.0;
-
-#[derive(Clone, Copy, Debug)]
-struct Nudging {
-    backup_tempo: f32,
-    backup_play: bool,
-    backup_reverse: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct JogwheelState {
-    pub is_scratch: bool,
-    pub backup_tempo: f32,
-    pub backup_play: bool,
-    pub backup_reverse: bool,
-}
-
-impl JogwheelState {
-    pub fn apply(self, player: &mut Player) {
-        player.add_after_effect(AfterEffect::SetPlay(self.backup_play));
-        player.add_after_effect(AfterEffect::SetTempo(self.backup_tempo));
-        player.add_after_effect(AfterEffect::SetReverse(self.backup_reverse));
-    }
-}
-
-// AfterEffects are getting executed in the end of [`Player::process()`]
-// This allows to modify [`Player`] for the next time process() is getting called.
-// This way we can stop/pause without clicks for example.
-#[derive(Clone, Copy, Debug)]
-enum AfterEffect {
-    SetPlay(bool),
-    SetPlayposition(i64),
-    SetCuePosition(i64),
-    SetCue(bool),
-    SetLoopState(Option<LoopState>),
-    SetIsNudging(Option<Nudging>),
-    SetTempo(f32),
-    SetReverse(bool),
-    UnsetJogwheelIsPlay(),
-}
 
 #[derive(Error, Debug)]
 pub enum PlayerError {
@@ -93,15 +55,15 @@ pub struct Player {
     chunk_size: usize,
 
     /// Current sample rate requested by audio host
-    sample_rate_out: usize,
+    pub sample_rate_out: usize,
 
     /// Sample position of start of current slice
     /// Gets set before a slice is computed
-    slice_start: RelativeSampleTime,
+    pub slice_start: RelativeSampleTime,
 
     /// Sample position of end of current slice
     /// Gets set before a slice is computed
-    slice_end: RelativeSampleTime,
+    pub slice_end: RelativeSampleTime,
 
     /// If set this allows to linearly ramp up or down the
     /// volume of the next buffer
@@ -113,10 +75,9 @@ pub struct Player {
     /// Currently this is limited to 16 effects and in case of an
     /// overrun the player will panic. We might want to increase this
     /// at some point and probably switch to an rtrb.
-    after_effects: Queue<AfterEffect, 16>,
     events: Queue<PlayerEvent, 16>,
 
-    command_queue: VecDeque<(RelativeSampleTime, PlayerCommand)>,
+    pub command_queue: VecDeque<(RelativeSampleTime, PlayerCommand)>,
 }
 
 impl Default for Player {
@@ -156,7 +117,6 @@ impl Player {
 
             is_jogwheel_play: None,
 
-            after_effects: Queue::new(),
             events: Queue::new(),
             command_queue: VecDeque::with_capacity(32),
             automation_parameters: Default::default(),
@@ -224,6 +184,10 @@ impl Player {
             debug!("command_queue={:#?}", self.command_queue);
         }
 
+        if self.automation_parameters.gain.queue.len() > 1 {
+            debug!("gain={:#?}", self.automation_parameters.gain.queue);
+        }
+
         macro_rules! sample_accurate_zip {
             () => {
                 self.automation_parameters
@@ -240,11 +204,12 @@ impl Player {
         // - 128..251 apply Command::A & B
         // - 251..frame_size Command::C
         let mut span_iterator = SampleAccurateIterator2::new(frame_size.into());
-        while let Some(span) =
+        while let Some(mut span) =
             span_iterator.next(|time| sample_accurate_zip!().next_time_after(time))
         {
             self.slice_start = span.start;
             self.slice_end = span.end;
+
             // Apply all player commands for this span
             loop {
                 match self.command_queue.front() {
@@ -254,6 +219,17 @@ impl Player {
                 let command = self.command_queue.pop_front().unwrap().1;
                 self.apply_command(command);
             }
+
+            // Some [`PlayerCommand`] could cause an earlier span end.
+            // So update it.
+            if let Some(updated_span) =
+                span_iterator.update(|time| sample_accurate_zip!().next_time_after(time))
+            {
+                span = updated_span;
+                self.slice_start = span.start;
+                self.slice_end = span.end;
+            }
+
             let slice_start = self.slice_start.into();
             let slice_end = self.slice_end.into();
 
@@ -300,7 +276,6 @@ impl Player {
                 buffer_slice_left.fill(0.0);
                 buffer_slice_right.fill(0.0);
 
-                self.apply_all_after_effects();
                 // warn!("File not loaded yet, filled buffer with zeros. Returning.");
                 return;
             }
@@ -311,7 +286,6 @@ impl Player {
             buffer_slice_left.fill(0.0);
             buffer_slice_right.fill(0.0);
 
-            self.apply_all_after_effects();
             // warn!("state.play is false, filled buffer with zeros. Returning.");
             return;
         }
@@ -496,8 +470,6 @@ impl Player {
             ramp(gain_start, gain_end, buffer_slice_left);
             ramp(gain_start, gain_end, buffer_slice_right);
         }
-
-        self.apply_all_after_effects();
     }
 
     /// Update the tempo in state and resampler
@@ -528,46 +500,6 @@ impl Player {
             warn!("Command queue over capacity. Reallocating and probably xrun!");
         }
         self.command_queue.push_back((time.into(), command));
-    }
-
-    // Add an [`AfterEffect`] to the after effects queue
-    fn add_after_effect(&mut self, effect: AfterEffect) {
-        if let Err(_err) = self.after_effects.push(effect) {
-            error!(
-                "After effect queue is already full! {:?}",
-                self.after_effects
-            );
-        }
-    }
-
-    // This method should always be called after an audio slice got written
-    fn apply_all_after_effects(&mut self) {
-        // Execute all after effects
-        // debug!("Executing after effects: {:?}", self.after_effects);
-        while let Some(after_effect) = self.after_effects.pop() {
-            self.apply_after_effect(&after_effect);
-        }
-        // trace!("{:?}", self.after_effects);
-    }
-
-    /// Applies an [`AfterEffect`]
-    fn apply_after_effect(&mut self, effect: &AfterEffect) {
-        match effect {
-            // Stop happens always with one full buffer delay
-            // So that we can properly ramp out
-            AfterEffect::SetPlay(play) => self.state.play = *play,
-            AfterEffect::SetPlayposition(play_position) => {
-                debug!("AfterEffect::SetPlayposition({})", play_position);
-                self.state.playhead_samples = *play_position
-            }
-            AfterEffect::SetCuePosition(cue_position) => self.state.cue_pos = *cue_position,
-            AfterEffect::SetCue(cue) => self.state.cue = *cue,
-            AfterEffect::SetLoopState(loop_state) => self.state.looping = *loop_state,
-            AfterEffect::SetIsNudging(is_nudging) => self.is_nudging = *is_nudging,
-            AfterEffect::SetTempo(tempo) => self.set_tempo(*tempo, false),
-            AfterEffect::SetReverse(reverse) => self.state.reverse = *reverse,
-            AfterEffect::UnsetJogwheelIsPlay() => self.is_jogwheel_play = None,
-        }
     }
 
     /// Apply command. This changes the internal state to reflect whatever
@@ -618,9 +550,11 @@ impl Player {
                 // Always reset is_jogwheel_play
                 if let Some(jogwheel_state) = self.is_jogwheel_play {
                     debug!("We are scratching so reset player state to before scratching");
-                    self.add_after_effect(AfterEffect::SetTempo(jogwheel_state.backup_tempo));
-                    self.add_after_effect(AfterEffect::SetReverse(jogwheel_state.backup_reverse));
-                    self.add_after_effect(AfterEffect::UnsetJogwheelIsPlay())
+                    self.schedule_after_slice([
+                        PlayerCommand::SetTempo(jogwheel_state.backup_tempo),
+                        PlayerCommand::SetReverse(jogwheel_state.backup_reverse),
+                        PlayerCommand::UnsetJogwheelIsPlay(),
+                    ]);
                 }
 
                 let play = match play {
@@ -639,7 +573,10 @@ impl Player {
                     }
                     false => {
                         self.ramp_down();
-                        self.add_after_effect(AfterEffect::SetPlay(false));
+                        self.command_queue.insert_at_time(
+                            self.slice_start + self.ramp_time_samples(),
+                            PlayerCommand::SetPlay(false),
+                        );
                     }
                 }
             }
@@ -707,8 +644,13 @@ impl Player {
                             self.state.cue = false;
 
                             self.ramp_down();
-                            self.add_after_effect(AfterEffect::SetPlay(false));
-                            self.add_after_effect(AfterEffect::SetPlayposition(self.state.cue_pos));
+                            self.command_queue.insert_at_time(
+                                self.slice_start + self.ramp_time_samples(),
+                                PlayerCommand::SetPlay(false),
+                            );
+                            self.schedule_after_slice([PlayerCommand::SetPlayPosition(
+                                self.state.cue_pos,
+                            )]);
                         }
                         false => {
                             // Nothing to do
@@ -718,9 +660,11 @@ impl Player {
                 CueKind::Reset => match self.state.play {
                     true => {
                         self.state.cue = false;
-                        self.ramp_up();
 
-                        self.add_after_effect(AfterEffect::SetPlayposition(self.state.cue_pos));
+                        self.schedule_after_slice([PlayerCommand::SetPlayPosition(
+                            self.state.cue_pos,
+                        )]);
+
                         self.ramp_down();
                     }
                     false => {
@@ -784,7 +728,7 @@ impl Player {
                     {
                         if !backup_play {
                             self.ramp_down();
-                            self.add_after_effect(AfterEffect::SetPlay(false));
+                            self.schedule_after_slice([PlayerCommand::SetPlay(false)]);
                         }
                         self.state.reverse = backup_reverse;
 
@@ -806,7 +750,7 @@ impl Player {
                         crate::Conditional::Enable => true,
                         crate::Conditional::Disable => false,
                         crate::Conditional::Toggle => {
-                            if let Some(loop_state) = self.state.looping {
+                            if let Some(loop_state) = &self.state.looping {
                                 !loop_state.enabled
                             } else {
                                 true
@@ -941,13 +885,13 @@ impl Player {
                     Some(_jogwheel_state) if jogwheel.interval == 0.0 && jogwheel.is_scratching => {
                         debug!("Stop platter");
                         self.ramp_down();
-                        self.add_after_effect(AfterEffect::SetPlay(false));
+                        self.schedule_after_slice([PlayerCommand::SetPlay(false)]);
                     }
                     Some(jogwheel_state) if jogwheel.interval == 0.0 && !jogwheel.is_scratching => {
                         // Jogwheel stopped
                         debug!("Stop platter2");
                         if !jogwheel_state.backup_play {
-                            self.add_after_effect(AfterEffect::SetPlay(false));
+                            self.schedule_after_slice([PlayerCommand::SetPlay(false)]);
                             self.ramp_down();
                         } else if !self.state.play {
                             self.ramp_up();
@@ -958,7 +902,9 @@ impl Player {
                         self.is_jogwheel_play = None;
                         debug!("Joghweel stoopppiiit");
 
-                        self.add_after_effect(AfterEffect::SetTempo(jogwheel_state.backup_tempo));
+                        self.schedule_after_slice([PlayerCommand::SetTempo(
+                            jogwheel_state.backup_tempo,
+                        )]);
                     }
                     Some(JogwheelState {
                         ref mut is_scratch, ..
@@ -1007,7 +953,7 @@ impl Player {
                                 set_absolute_jog_tempo!();
                             } else {
                                 self.ramp_down();
-                                self.add_after_effect(AfterEffect::SetPlay(false));
+                                self.schedule_after_slice([PlayerCommand::SetPlay(false)]);
                             }
                         } else {
                             // No scratching so just modulate the tempo
@@ -1135,6 +1081,17 @@ impl Player {
 
                 println!("xxx {:#?}", self.command_queue);
             }
+            PlayerCommand::SetPlay(play) => {
+                self.state.play = play;
+            }
+            PlayerCommand::SetPlayPosition(_) => todo!(),
+            PlayerCommand::SetCuePosition(_) => todo!(),
+            PlayerCommand::SetCue(_) => todo!(),
+            PlayerCommand::SetLoopState(loop_state) => todo!(),
+            PlayerCommand::SetIsNudging(nudging) => todo!(),
+            PlayerCommand::SetTempo(_) => todo!(),
+            PlayerCommand::SetReverse(_) => todo!(),
+            PlayerCommand::UnsetJogwheelIsPlay() => todo!(),
         }
     }
 
@@ -1184,6 +1141,7 @@ impl Player {
     }
 
     pub fn ramp_up(&mut self) {
+        println!("ramp_up");
         self.automation_parameters.gain.insert_line(
             self.slice_start..self.slice_start + self.ramp_time_samples(),
             0.0..=1.0,
@@ -1194,6 +1152,11 @@ impl Player {
             self.slice_start..self.slice_start + self.ramp_time_samples(),
             1.0..=0.0,
         );
+    }
+    pub fn schedule_after_slice<const Size: usize>(&mut self, commands: [PlayerCommand; Size]) {
+        commands.into_iter().for_each(|command| {
+            self.command_queue.insert_at_time(self.slice_end, command);
+        })
     }
 }
 
