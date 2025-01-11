@@ -97,6 +97,13 @@ pub enum PlayerCommand {
     Nudge(NudgeKind),
     Loop(LoopKind),
     JogWheel(JogWheelKind),
+    Noop,
+}
+
+impl From<Option<PlayerCommand>> for PlayerCommand {
+    fn from(value: Option<PlayerCommand>) -> Self {
+        value.unwrap_or(PlayerCommand::Noop)
+    }
 }
 
 /// A generic time unit container.

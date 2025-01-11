@@ -115,7 +115,7 @@ where
     ) -> Option<usize> {
         let insert_time: RelativeSampleTime = insert_time.into();
         match self.value_at2(insert_time) {
-            ValueAt::Real(_pos, _value_at) => None,
+            ValueAt::Real(pos, _value_at) => Some(pos),
             ValueAt::Interpolated(insert_pos, value) => {
                 self.queue_mut().insert(insert_pos, (insert_time, value));
                 Some(insert_pos)

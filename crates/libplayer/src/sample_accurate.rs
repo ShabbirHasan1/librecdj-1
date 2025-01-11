@@ -96,22 +96,12 @@ where
     }
 
     fn advance_until(&mut self, advance_time: RelativeSampleTime) {
-        match self.value_at2(advance_time) {
-            ValueAt::Real(pos, _) | ValueAt::Interpolated(pos, _) => {
-                let pos = pos.min(self.queue().len().saturating_sub(1));
-                self.queue_mut().drain(0..pos);
-                self.queue_mut()
-                    .iter_mut()
-                    .for_each(|(time, _)| time.saturating_sub_assign(advance_time));
-            }
-            ValueAt::NotAvailable if !self.queue.is_empty() => {
-                let pos = self.queue().len().saturating_sub(1);
-                self.queue_mut().drain(0..pos);
-                self.queue_mut()
-                    .iter_mut()
-                    .for_each(|(time, _)| time.saturating_sub_assign(advance_time));
-            }
-            _ => (),
+        if let Some(pos) = self.insert_interpolated_point(advance_time) {
+            // let pos = pos.wrapping_sub(1);
+            self.queue_mut().drain(0..pos);
+            self.queue_mut()
+                .iter_mut()
+                .for_each(|(time, _)| time.saturating_sub_assign(advance_time));
         }
     }
 }
@@ -157,51 +147,13 @@ where
     }
 }
 
-pub struct SampleAccurateIterator<CB: FnMut(RelativeSampleTime) -> Option<RelativeSampleTime>> {
-    cb: CB,
-    time: RelativeSampleTime,
-    until: RelativeSampleTime,
-}
-
-impl<CB> SampleAccurateIterator<CB>
-where
-    CB: FnMut(RelativeSampleTime) -> Option<RelativeSampleTime>,
-{
-    pub fn new(until: RelativeSampleTime, cb: CB) -> Self {
-        Self {
-            cb,
-            time: 0.into(),
-            until,
-        }
-    }
-}
-
-impl<CB> Iterator for SampleAccurateIterator<CB>
-where
-    CB: FnMut(RelativeSampleTime) -> Option<RelativeSampleTime>,
-{
-    type Item = Range<RelativeSampleTime>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.time >= self.until {
-            return None;
-        }
-
-        let last_time = self.time;
-        let next_time = (self.cb)(last_time).unwrap_or(self.until);
-
-        self.time = next_time;
-        Some(last_time..next_time)
-    }
-}
-
-pub struct SampleAccurateIterator2 {
+pub struct SampleAccurateIterator {
     start: RelativeSampleTime,
     end: RelativeSampleTime,
     until: RelativeSampleTime,
 }
 
-impl SampleAccurateIterator2 {
+impl SampleAccurateIterator {
     pub fn new(until: RelativeSampleTime) -> Self {
         Self {
             start: 0.into(),
@@ -214,7 +166,7 @@ impl SampleAccurateIterator2 {
     where
         CB: FnMut(RelativeSampleTime) -> Option<RelativeSampleTime>,
     {
-        if self.start >= self.until {
+        if self.end >= self.until {
             return None;
         }
 
@@ -242,6 +194,17 @@ impl SampleAccurateIterator2 {
     pub fn start_end(&self) -> Range<RelativeSampleTime> {
         self.start..self.end
     }
+
+    pub fn collect<CB>(mut self, mut cb: CB) -> Vec<Range<RelativeSampleTime>>
+    where
+        CB: FnMut(RelativeSampleTime) -> Option<RelativeSampleTime>,
+    {
+        let mut result = vec![];
+        while let Some(span) = self.next(|time| cb(time)) {
+            result.push(span);
+        }
+        result
+    }
 }
 
 #[cfg(test)]
@@ -249,7 +212,10 @@ mod tests {
     use std::{collections::VecDeque, ops::Range};
 
     use super::{SampleAccurateIterator, SampleAccurateTrait};
-    use crate::{parameter::AutomationParameter, RelativeSampleTime};
+    use crate::{
+        parameter::{linear_interpolation, AutomationParameter, AutomationParameterTrait},
+        RelativeSampleTime,
+    };
     use pretty_assertions::assert_eq;
     use test_log::test;
 
@@ -284,7 +250,7 @@ mod tests {
         assert_eq!(parameter_a.queue, vec![(0.into(), 42.0)]);
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
-        // Case 3
+        // Case 4
         let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
         parameter_a.insert_point(0, 42.0);
         parameter_a.insert_point(1, 44.0);
@@ -295,6 +261,47 @@ mod tests {
         parameter_a.advance_until(102.into());
         assert_eq!(parameter_a.queue, vec![(0.into(), 12.0)]);
         assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 5
+        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        parameter_a.insert_point(0, 42.0);
+        parameter_a.insert_point(1, 44.0);
+        parameter_a.insert_point(12, 300.0);
+        parameter_a.insert_point(100, 12.0);
+
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+        parameter_a.advance_until(1.into());
+        assert_eq!(
+            parameter_a.queue,
+            vec![(0.into(), 44.0), (11.into(), 300.0), (99.into(), 12.0)]
+        );
+        parameter_a.advance_until(1.into());
+        assert_eq!(
+            parameter_a.queue,
+            vec![
+                (0.into(), linear_interpolation(44.0, 300.0, 1.0 / 11.0)),
+                (10.into(), 300.0),
+                (98.into(), 12.0)
+            ]
+        );
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 6
+        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        parameter_a.insert_line(0..1440, 0.0..=1.0);
+        assert_eq!(parameter_a.value_at(0), Some(0.0));
+
+        assert_eq!(parameter_a.next_time_after(0), Some(1440.into()));
+        parameter_a.advance_until(1024.into());
+        assert_eq!(
+            parameter_a.value_at(0),
+            Some(linear_interpolation(0.0, 1.0, 1024.0 / 1440.0))
+        );
+
+        assert_eq!(parameter_a.next_time_after(0), Some(416.into()));
+        parameter_a.advance_until(416.into());
+        assert_eq!(parameter_a.value_at(0), Some(1.0));
+        assert_eq!(parameter_a.queue, vec![(0.into(), 1.0)]);
     }
 
     #[test]
@@ -306,6 +313,7 @@ mod tests {
         assert_eq!(parameter_a.next_time_after(0), Some(1.into()));
         assert_eq!(parameter_a.next_time_after(1), Some(4.into()));
         assert_eq!(parameter_a.next_time_after(4), None);
+        assert_eq!(parameter_a.next_time_after(12), None);
     }
 
     #[test]
@@ -315,8 +323,8 @@ mod tests {
         parameter_a.insert_point(4, 42.0);
 
         assert_eq!(
-            SampleAccurateIterator::new(12.into(), |time| parameter_a.next_time_after(time))
-                .collect::<Vec<Range<RelativeSampleTime>>>(),
+            SampleAccurateIterator::new(12.into())
+                .collect(|time| parameter_a.next_time_after(time)),
             vec![0.into()..1.into(), 1.into()..4.into(), 4.into()..12.into()]
         );
     }
@@ -349,8 +357,8 @@ mod tests {
         command_queue.push_back((12.into(), 42));
 
         assert_eq!(
-            SampleAccurateIterator::new(12.into(), |time| command_queue.next_time_after(time))
-                .collect::<Vec<Range<RelativeSampleTime>>>(),
+            SampleAccurateIterator::new(12.into())
+                .collect(|time| command_queue.next_time_after(time)),
             vec![0.into()..4.into(), 4.into()..12.into()]
         );
     }
@@ -365,10 +373,8 @@ mod tests {
         command_queue.push_back((12.into(), 42));
 
         assert_eq!(
-            SampleAccurateIterator::new(12.into(), |time| parameter_a
-                .zip(&mut command_queue)
-                .next_time_after(time))
-            .collect::<Vec<Range<RelativeSampleTime>>>(),
+            SampleAccurateIterator::new(12.into())
+                .collect(|time| parameter_a.zip(&mut command_queue).next_time_after(time)),
             vec![0.into()..1.into(), 1.into()..4.into(), 4.into()..12.into()]
         );
 
@@ -377,10 +383,8 @@ mod tests {
         println!("{:#?}", parameter_a.queue);
         println!("{:#?}", command_queue);
         assert_eq!(
-            SampleAccurateIterator::new(12.into(), |time| parameter_a
-                .zip(&mut command_queue)
-                .next_time_after(time))
-            .collect::<Vec<Range<RelativeSampleTime>>>(),
+            SampleAccurateIterator::new(12.into())
+                .collect(|time| parameter_a.zip(&mut command_queue).next_time_after(time)),
             vec![0.into()..12.into()]
         );
     }
@@ -403,7 +407,7 @@ mod tests {
 
         assert_eq!(
             parameter_a.zip(&mut command_queue).front_time(),
-            Some(2.into())
+            Some(0.into())
         );
     }
 }

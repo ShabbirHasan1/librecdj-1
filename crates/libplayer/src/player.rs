@@ -1,17 +1,16 @@
-use std::{borrow::BorrowMut, collections::VecDeque, ops::Range};
+use std::{collections::VecDeque, ops::Range};
 
-use libmetadata::Metadata;
 use thiserror::Error;
 use tracing::{span, Level};
 
 use crate::{
     command::{Direction, Position, TempoKind},
-    command_queue::CommandQueueTrait,
+    command_queue::{CommandQueue, CommandQueueTrait},
     parameter::{AutomationParameter, AutomationParameterTrait},
     queue::Queue,
-    ramping::{ramp, Ramping},
+    ramping::ramp,
     resampler::{Resampler, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
-    sample_accurate::{SampleAccurateIterator, SampleAccurateIterator2, SampleAccurateTrait},
+    sample_accurate::{SampleAccurateIterator, SampleAccurateTrait},
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
@@ -19,7 +18,7 @@ use crate::{
     PlayerCommand, PlayerEvent, PlayerStateMetadata, RelativeSampleTime, ResizeKind, Unit,
 };
 
-const RAMP_TIME_MS: f32 = 2000.0;
+const RAMP_TIME_MS: f32 = 25.0;
 
 #[derive(Error, Debug)]
 pub enum PlayerError {
@@ -77,7 +76,7 @@ pub struct Player {
     /// at some point and probably switch to an rtrb.
     events: Queue<PlayerEvent, 16>,
 
-    pub command_queue: VecDeque<(RelativeSampleTime, PlayerCommand)>,
+    pub command_queue: CommandQueue<PlayerCommand>,
 }
 
 impl Default for Player {
@@ -149,10 +148,8 @@ impl Player {
 
     pub fn update(&mut self) {
         if let Some(samples_loaded) = self.sample_loader.receive_samples() {
-            let time: RelativeSampleTime =
-                self.command_queue.back().map(|c| c.0).unwrap_or(0.into());
-            self.command_queue.push_back((
-                time,
+            self.command_queue.insert_at_time(
+                0,
                 PlayerCommand::LoadSamples {
                     path: samples_loaded.path,
                     play: samples_loaded.play,
@@ -160,7 +157,7 @@ impl Player {
                     metadata: samples_loaded.metadata,
                     sync_bpm: samples_loaded.sync_bpm,
                 },
-            ));
+            );
         }
     }
 
@@ -203,7 +200,7 @@ impl Player {
         // - 0..128
         // - 128..251 apply Command::A & B
         // - 251..frame_size Command::C
-        let mut span_iterator = SampleAccurateIterator2::new(frame_size.into());
+        let mut span_iterator = SampleAccurateIterator::new(frame_size.into());
         while let Some(mut span) =
             span_iterator.next(|time| sample_accurate_zip!().next_time_after(time))
         {
@@ -211,12 +208,10 @@ impl Player {
             self.slice_end = span.end;
 
             // Apply all player commands for this span
-            loop {
-                match self.command_queue.front() {
-                    Some((time, _command)) if *time < self.slice_end => (),
-                    _ => break,
-                }
-                let command = self.command_queue.pop_front().unwrap().1;
+            while let Some((_time, command)) = self
+                .command_queue
+                .pop_in_span(self.slice_start..self.slice_end)
+            {
                 self.apply_command(command);
             }
 
@@ -466,7 +461,10 @@ impl Player {
                 "ramping {gain_start}..={gain_end} slice_start={} slice_end={}",
                 self.slice_start, self.slice_end
             );
-            println!("{:#?}", self.automation_parameters.gain.queue);
+            println!(
+                "automation_parameters.gain={:#?}",
+                self.automation_parameters.gain.queue
+            );
             ramp(gain_start, gain_end, buffer_slice_left);
             ramp(gain_start, gain_end, buffer_slice_right);
         }
@@ -499,7 +497,7 @@ impl Player {
         if self.command_queue.len() == self.command_queue.capacity() {
             warn!("Command queue over capacity. Reallocating and probably xrun!");
         }
-        self.command_queue.push_back((time.into(), command));
+        self.command_queue.insert_at_time(time, command);
     }
 
     /// Apply command. This changes the internal state to reflect whatever
@@ -572,11 +570,9 @@ impl Player {
                         self.state.play = true;
                     }
                     false => {
-                        self.ramp_down();
-                        self.command_queue.insert_at_time(
-                            self.slice_start + self.ramp_time_samples(),
-                            PlayerCommand::SetPlay(false),
-                        );
+                        let ramp_end_time_samples = self.ramp_down().end;
+                        self.command_queue
+                            .insert_at_time(ramp_end_time_samples, PlayerCommand::SetPlay(false));
                     }
                 }
             }
@@ -643,14 +639,14 @@ impl Player {
                             // Reset play position to cue position
                             self.state.cue = false;
 
-                            self.ramp_down();
-                            self.command_queue.insert_at_time(
-                                self.slice_start + self.ramp_time_samples(),
-                                PlayerCommand::SetPlay(false),
+                            let ramp_end_time_samples = self.ramp_down().end;
+                            self.command_queue.insert_multiple_at_time(
+                                ramp_end_time_samples,
+                                [
+                                    PlayerCommand::SetPlay(false),
+                                    PlayerCommand::SetPlayPosition(self.state.cue_pos),
+                                ],
                             );
-                            self.schedule_after_slice([PlayerCommand::SetPlayPosition(
-                                self.state.cue_pos,
-                            )]);
                         }
                         false => {
                             // Nothing to do
@@ -659,13 +655,14 @@ impl Player {
                 }
                 CueKind::Reset => match self.state.play {
                     true => {
-                        self.state.cue = false;
-
-                        self.schedule_after_slice([PlayerCommand::SetPlayPosition(
-                            self.state.cue_pos,
-                        )]);
-
-                        self.ramp_down();
+                        let ramp_end_time_samples = self.ramp_down().end;
+                        self.command_queue.insert_multiple_at_time(
+                            ramp_end_time_samples,
+                            [
+                                PlayerCommand::SetCue(false),
+                                PlayerCommand::SetPlayPosition(self.state.cue_pos),
+                            ],
+                        );
                     }
                     false => {
                         self.state.playhead_samples = self.state.cue_pos;
@@ -727,12 +724,16 @@ impl Player {
                     }) = self.is_nudging.take()
                     {
                         if !backup_play {
-                            self.ramp_down();
-                            self.schedule_after_slice([PlayerCommand::SetPlay(false)]);
+                            let ramp_end_time_samples = self.ramp_down().end;
+                            self.command_queue.insert_multiple_at_time(
+                                ramp_end_time_samples,
+                                [
+                                    PlayerCommand::SetPlay(false),
+                                    PlayerCommand::SetTempo(backup_tempo),
+                                    PlayerCommand::SetReverse(backup_reverse),
+                                ],
+                            );
                         }
-                        self.state.reverse = backup_reverse;
-
-                        self.set_tempo(backup_tempo, true);
                     }
                 }
             },
@@ -1024,6 +1025,37 @@ impl Player {
                     )))
                 }
             },
+            PlayerCommand::LoadSamples {
+                path,
+                play,
+                samples,
+                metadata,
+                sync_bpm,
+            } => {
+                let safely_ramped_down_time = if self.state.play {
+                    self.ramp_down();
+                    self.slice_end + self.ramp_time_samples()
+                } else {
+                    self.slice_end
+                };
+
+                self.command_queue.insert_multiple_at_time(
+                    safely_ramped_down_time,
+                    [
+                        PlayerCommand::SetSamples(samples),
+                        play.map(PlayerCommand::SetPlay).into(),
+                        metadata.map(PlayerCommand::SetMetadata).into(),
+                        if let (Some(sync_bpm), Some(PlayerStateMetadata { bpm: Some(bpm), .. })) =
+                            (sync_bpm, metadata)
+                        {
+                            let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
+                            PlayerCommand::Tempo(TempoKind::Absolute(tempo))
+                        } else {
+                            PlayerCommand::Noop
+                        },
+                    ],
+                );
+            }
             PlayerCommand::SetSamples(samples) => {
                 // apply file info to our state
                 self.state.file_info = Some(FileInfo {
@@ -1038,60 +1070,22 @@ impl Player {
                 // Also add event
                 self.events.push(PlayerEvent::FileLoaded).unwrap();
             }
-            PlayerCommand::LoadSamples {
-                path,
-                play,
-                samples,
-                metadata,
-                sync_bpm,
-            } => {
-                println!("Hello from Load Samples");
-
-                let safely_ramped_down_time = if self.state.play {
-                    self.ramp_down();
-                    self.slice_end + self.ramp_time_samples()
-                } else {
-                    self.slice_end
-                };
-
-                self.command_queue
-                    .push_back((safely_ramped_down_time, PlayerCommand::SetSamples(samples)));
-                if let Some(metadata) = metadata {
-                    self.command_queue.push_back((
-                        safely_ramped_down_time,
-                        PlayerCommand::SetMetadata(metadata),
-                    ));
-                }
-                self.command_queue.push_back((
-                    safely_ramped_down_time,
-                    PlayerCommand::Play(play, Some(Unit::Time(0.0))),
-                ));
-
-                if let (Some(sync_bpm), Some(PlayerStateMetadata { bpm: Some(bpm), .. })) =
-                    (sync_bpm, metadata)
-                {
-                    if bpm > 0.0 {
-                        let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
-                        self.command_queue.push_back((
-                            safely_ramped_down_time,
-                            PlayerCommand::Tempo(TempoKind::Absolute(tempo)),
-                        ));
-                    }
-                }
-
-                println!("xxx {:#?}", self.command_queue);
-            }
             PlayerCommand::SetPlay(play) => {
                 self.state.play = play;
             }
-            PlayerCommand::SetPlayPosition(_) => todo!(),
-            PlayerCommand::SetCuePosition(_) => todo!(),
-            PlayerCommand::SetCue(_) => todo!(),
-            PlayerCommand::SetLoopState(loop_state) => todo!(),
-            PlayerCommand::SetIsNudging(nudging) => todo!(),
-            PlayerCommand::SetTempo(_) => todo!(),
-            PlayerCommand::SetReverse(_) => todo!(),
-            PlayerCommand::UnsetJogwheelIsPlay() => todo!(),
+
+            PlayerCommand::SetPlayPosition(play_position) => {
+                debug!("PlayerCommand::SetPlayposition({})", play_position);
+                self.state.playhead_samples = play_position
+            }
+            PlayerCommand::SetCuePosition(cue_position) => self.state.cue_pos = cue_position,
+            PlayerCommand::SetCue(cue) => self.state.cue = cue,
+            PlayerCommand::SetLoopState(loop_state) => self.state.looping = loop_state,
+            PlayerCommand::SetIsNudging(is_nudging) => self.is_nudging = is_nudging,
+            PlayerCommand::SetTempo(tempo) => self.set_tempo(tempo, false),
+            PlayerCommand::SetReverse(reverse) => self.state.reverse = reverse,
+            PlayerCommand::UnsetJogwheelIsPlay() => self.is_jogwheel_play = None,
+            PlayerCommand::Noop => (),
         }
     }
 
@@ -1140,18 +1134,19 @@ impl Player {
         self.milliseconds_to_samples(RAMP_TIME_MS)
     }
 
-    pub fn ramp_up(&mut self) {
-        println!("ramp_up");
-        self.automation_parameters.gain.insert_line(
-            self.slice_start..self.slice_start + self.ramp_time_samples(),
-            0.0..=1.0,
-        );
+    pub fn ramp_up(&mut self) -> Range<RelativeSampleTime> {
+        let span = self.slice_start..self.slice_start + self.ramp_time_samples();
+        self.automation_parameters
+            .gain
+            .insert_line(span.clone(), 0.0..=1.0);
+        span
     }
-    pub fn ramp_down(&mut self) {
-        self.automation_parameters.gain.insert_line(
-            self.slice_start..self.slice_start + self.ramp_time_samples(),
-            1.0..=0.0,
-        );
+    pub fn ramp_down(&mut self) -> Range<RelativeSampleTime> {
+        let span = self.slice_start..self.slice_start + self.ramp_time_samples();
+        self.automation_parameters
+            .gain
+            .insert_line(span.clone(), 1.0..=0.0);
+        span
     }
     pub fn schedule_after_slice<const Size: usize>(&mut self, commands: [PlayerCommand; Size]) {
         commands.into_iter().for_each(|command| {
