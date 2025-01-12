@@ -50,7 +50,6 @@
         ">": Action(Selected(BeatJump( -8))),
         "/": Action(Selected(BeatJump(+32))),
         "?": Action(Selected(BeatJump(-32))),
-
         "F1":   Action(Deck(One,   Select)),
         "F2":   Action(Deck(Two,   Select)),
         "F3":   Action(Deck(Three, Select)),
