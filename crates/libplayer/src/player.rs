@@ -34,7 +34,7 @@ pub enum PlayerError {
 pub struct PlayerAutomationParameters {
     gain: AutomationParameter<f32>,
     jogwheel_tempo: AutomationParameter<f32>,
-    play: AutomationParameter<bool>,
+    tempo: AutomationParameter<f32>,
 }
 
 pub struct Player {
@@ -189,6 +189,7 @@ impl Player {
             () => {
                 self.automation_parameters
                     .jogwheel_tempo
+                    .zip(&mut self.automation_parameters.tempo)
                     .zip(&mut self.automation_parameters.gain)
                     .zip(&mut self.command_queue)
             };
@@ -263,6 +264,18 @@ impl Player {
             // Guard against writing zero samples
             return;
         }
+
+        let tempo = self
+            .automation_parameters
+            .tempo
+            .value_at(self.slice_end)
+            .unwrap_or(1.0)
+            + self
+                .automation_parameters
+                .jogwheel_tempo
+                .value_at(self.slice_end)
+                .unwrap_or(0.0);
+        self.set_tempo(tempo, true);
 
         let sample_rate_in = match &self.sample_loader.samples {
             Some(samples) => samples.rate,
@@ -500,6 +513,10 @@ impl Player {
         self.command_queue.insert_at_time(time, command);
     }
 
+    fn apply_commands<const SIZE: usize>(&mut self, commands: [PlayerCommand; SIZE]) {
+        commands.into_iter().for_each(|c| self.apply_command(c))
+    }
+
     /// Apply command. This changes the internal state to reflect whatever
     /// this command needs.
     fn apply_command(&mut self, command: PlayerCommand) {
@@ -555,10 +572,7 @@ impl Player {
                     ]);
                 }
 
-                let play = match play {
-                    Some(play) => play,
-                    None => self.state.cue || !self.state.play,
-                };
+                let play = play.unwrap_or(self.state.cue || !self.state.play);
 
                 match play {
                     true => {
@@ -580,18 +594,14 @@ impl Player {
                 self.state.reverse = reverse;
             }
             PlayerCommand::Tempo(tempo_kind) => {
-                match tempo_kind {
-                    TempoKind::Absolute(tempo_absolute) => {
-                        self.state.tempo = tempo_absolute;
-                    }
-                    TempoKind::Relative(tempo_relative) => {
-                        self.state.tempo += tempo_relative;
-                    }
-                    TempoKind::Percent(tempo_percent) => {
-                        self.state.tempo *= 1.0 + tempo_percent;
-                    }
-                }
-                self.set_tempo(self.state.tempo + self.state.jogwheel_tempo, true);
+                let tempo = match tempo_kind {
+                    TempoKind::Absolute(tempo_absolute) => tempo_absolute,
+                    TempoKind::Relative(tempo_relative) => self.state.tempo + tempo_relative,
+                    TempoKind::Percent(tempo_percent) => self.state.tempo * (1.0 + tempo_percent),
+                };
+                self.automation_parameters
+                    .tempo
+                    .insert_point(self.slice_end, tempo);
             }
             PlayerCommand::Load {
                 path,
@@ -637,13 +647,13 @@ impl Player {
                     match self.state.cue {
                         true => {
                             // Reset play position to cue position
-                            self.state.cue = false;
 
                             let ramp_end_time_samples = self.ramp_down().end;
                             self.command_queue.insert_multiple_at_time(
                                 ramp_end_time_samples,
                                 [
                                     PlayerCommand::SetPlay(false),
+                                    PlayerCommand::SetCue(false),
                                     PlayerCommand::SetPlayPosition(self.state.cue_pos),
                                 ],
                             );
@@ -653,22 +663,20 @@ impl Player {
                         }
                     }
                 }
-                CueKind::Reset => match self.state.play {
-                    true => {
+                CueKind::Reset => {
+                    //
+                    let commands = [
+                        PlayerCommand::SetCue(false),
+                        PlayerCommand::SetPlayPosition(self.state.cue_pos),
+                    ];
+                    if self.state.play {
                         let ramp_end_time_samples = self.ramp_down().end;
-                        self.command_queue.insert_multiple_at_time(
-                            ramp_end_time_samples,
-                            [
-                                PlayerCommand::SetCue(false),
-                                PlayerCommand::SetPlayPosition(self.state.cue_pos),
-                            ],
-                        );
+                        self.command_queue
+                            .insert_multiple_at_time(ramp_end_time_samples, commands);
+                    } else {
+                        self.apply_commands(commands);
                     }
-                    false => {
-                        self.state.playhead_samples = self.state.cue_pos;
-                        self.state.cue = false;
-                    }
-                },
+                }
             },
 
             PlayerCommand::Nudge(nudge_kind) => match nudge_kind {
@@ -984,10 +992,6 @@ impl Player {
                     _ => unreachable!(),
                 }
             }
-            PlayerCommand::SetMetadata(metadata) => {
-                debug!("SetMetadata metadata={metadata:?}");
-                self.state.metadata = metadata;
-            }
             PlayerCommand::BeatSize(beat_size_kind) => match beat_size_kind {
                 BeatSizeKind::Jump {
                     direction,
@@ -1078,11 +1082,18 @@ impl Player {
                 debug!("PlayerCommand::SetPlayposition({})", play_position);
                 self.state.playhead_samples = play_position
             }
+            PlayerCommand::SetMetadata(metadata) => {
+                debug!("SetMetadata metadata={metadata:?}");
+                self.state.metadata = metadata;
+            }
             PlayerCommand::SetCuePosition(cue_position) => self.state.cue_pos = cue_position,
             PlayerCommand::SetCue(cue) => self.state.cue = cue,
             PlayerCommand::SetLoopState(loop_state) => self.state.looping = loop_state,
             PlayerCommand::SetIsNudging(is_nudging) => self.is_nudging = is_nudging,
-            PlayerCommand::SetTempo(tempo) => self.set_tempo(tempo, false),
+            PlayerCommand::SetTempo(tempo) => self
+                .automation_parameters
+                .tempo
+                .insert_point(self.slice_end, tempo),
             PlayerCommand::SetReverse(reverse) => self.state.reverse = reverse,
             PlayerCommand::UnsetJogwheelIsPlay() => self.is_jogwheel_play = None,
             PlayerCommand::Noop => (),

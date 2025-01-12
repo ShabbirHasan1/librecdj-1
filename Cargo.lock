@@ -2137,6 +2137,7 @@ dependencies = [
  "chrono",
  "crossbeam",
  "libmetadata",
+ "num-traits",
  "pretty_assertions",
  "rtrb",
  "rubato",
