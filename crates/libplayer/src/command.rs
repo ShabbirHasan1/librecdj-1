@@ -7,7 +7,6 @@ use crate::{
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct Nudging {
-    pub backup_tempo: f32,
     pub backup_play: bool,
     pub backup_reverse: bool,
 }

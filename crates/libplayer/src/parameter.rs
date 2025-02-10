@@ -13,7 +13,9 @@ pub struct SpanEnd {
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum ValueAt<T> {
+    // TODO: Use RelativeSampleTime over usize
     Real(usize, T),
+    // TODO: Use RelativeSampleTime over usize
     Interpolated(usize, T),
     NotAvailable,
 }
@@ -62,7 +64,7 @@ where
         let time_at: RelativeSampleTime = time.into();
         match self.find_closest_point(time_at) {
             Ok(pos) => ValueAt::Real(pos, self.queue_mut()[pos].1),
-            Err(insert_pos) if insert_pos == self.queue().len() && self.queue().len() > 1 => {
+            Err(insert_pos) if insert_pos == self.queue().len() && !self.queue().is_empty() => {
                 // Point would be after the qeueu
                 let point_before = self.queue_mut()[insert_pos - 1];
                 ValueAt::Interpolated(insert_pos, point_before.1)
@@ -73,8 +75,6 @@ where
                 let point_before = self.queue_mut()[insert_pos - 1];
                 let point_after = self.queue_mut()[insert_pos];
 
-                println!("insert_pos={insert_pos} len={}", self.queue().len());
-
                 let delta_before_after = point_after.0 - point_before.0;
                 let delta_before_insert = time_at - point_before.0;
                 let ratio: f32 = delta_before_insert.0 as f32 / delta_before_after.0 as f32;
@@ -82,10 +82,7 @@ where
 
                 ValueAt::Interpolated(insert_pos, value_interpolated)
             }
-            Err(pos) => {
-                // queue is empty so we can't know
-                ValueAt::NotAvailable
-            }
+            Err(pos) => ValueAt::NotAvailable,
         }
     }
 
@@ -139,6 +136,12 @@ impl<T> AutomationParameter<T> {
         Self {
             queue: VecDeque::with_capacity(queue_size),
         }
+    }
+
+    pub fn new_with_initial(queue_size: usize, init: T) -> Self {
+        let mut result = Self::new(queue_size);
+        result.insert_point(0, init);
+        result
     }
 
     pub(crate) fn find_closest_point<IntoTime: Into<RelativeSampleTime>>(
@@ -208,7 +211,10 @@ mod tests {
     use pretty_assertions::assert_eq;
     use test_log::test;
 
-    use crate::parameter::{linear_interpolation, AutomationParameterTrait};
+    use crate::{
+        parameter::{linear_interpolation, AutomationParameterTrait},
+        sample_accurate::SampleAccurateTrait,
+    };
 
     use super::AutomationParameter;
 
@@ -230,5 +236,13 @@ mod tests {
             p.value_at(23),
             Some(linear_interpolation(1.0, 0.0, 11.0 / 12.0))
         );
+    }
+    #[test]
+    pub fn check_automation_parameter_bug_no1() {
+        let mut p = AutomationParameter::new_with_initial(8, 0.0);
+        p.insert_point(23, 1.0);
+        p.advance_until(100);
+        assert_eq!(p.value_at(0), Some(1.0));
+        assert_eq!(p.value_at(200), Some(1.0));
     }
 }

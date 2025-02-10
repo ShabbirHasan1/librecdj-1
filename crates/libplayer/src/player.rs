@@ -30,7 +30,7 @@ pub enum PlayerError {
     Resampler(#[from] rubato::ResampleError),
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PlayerAutomationParameters {
     gain: AutomationParameter<f32>,
     jogwheel_tempo: AutomationParameter<f32>,
@@ -52,6 +52,8 @@ pub struct Player {
 
     /// Size of currently processed audio chunk
     chunk_size: usize,
+
+    sample_since_start: usize,
 
     /// Current sample rate requested by audio host
     pub sample_rate_out: usize,
@@ -118,7 +120,12 @@ impl Player {
 
             events: Queue::new(),
             command_queue: VecDeque::with_capacity(32),
-            automation_parameters: Default::default(),
+            automation_parameters: PlayerAutomationParameters {
+                gain: AutomationParameter::new_with_initial(8, 0.0),
+                jogwheel_tempo: AutomationParameter::new_with_initial(8, 0.0),
+                tempo: AutomationParameter::new_with_initial(8, 1.0),
+            },
+            sample_since_start: 0,
         }
     }
 
@@ -235,7 +242,7 @@ impl Player {
                 &mut buffer_right[slice_start..slice_end],
             );
         }
-        sample_accurate_zip!().advance_until(frame_size.into());
+        sample_accurate_zip!().advance_until(frame_size);
         Ok(())
     }
 
@@ -265,6 +272,10 @@ impl Player {
             return;
         }
 
+        let jogwheel_tempo = self
+            .automation_parameters
+            .jogwheel_tempo
+            .value_at(self.slice_end);
         let tempo = self
             .automation_parameters
             .tempo
@@ -277,6 +288,14 @@ impl Player {
                 .unwrap_or(0.0);
         self.set_tempo(tempo, true);
 
+        macro_rules! cleanup {
+            () => {
+                self.sample_since_start = self
+                    .sample_since_start
+                    .wrapping_add(self.slice_end.0 - self.slice_start.0);
+            };
+        }
+
         let sample_rate_in = match &self.sample_loader.samples {
             Some(samples) => samples.rate,
             None => {
@@ -285,6 +304,7 @@ impl Player {
                 buffer_slice_right.fill(0.0);
 
                 // warn!("File not loaded yet, filled buffer with zeros. Returning.");
+                cleanup!();
                 return;
             }
         };
@@ -295,6 +315,7 @@ impl Player {
             buffer_slice_right.fill(0.0);
 
             // warn!("state.play is false, filled buffer with zeros. Returning.");
+            cleanup!();
             return;
         }
 
@@ -481,6 +502,8 @@ impl Player {
             ramp(gain_start, gain_end, buffer_slice_left);
             ramp(gain_start, gain_end, buffer_slice_right);
         }
+
+        cleanup!();
     }
 
     /// Update the tempo in state and resampler
@@ -692,11 +715,9 @@ impl Player {
                     }
 
                     // Backup current parameters that we might affect
-                    let backup_tempo = self.state.tempo;
                     let backup_play = self.state.play;
                     let backup_reverse = self.state.reverse;
                     self.is_nudging = Some(Nudging {
-                        backup_tempo,
                         backup_play,
                         backup_reverse,
                     });
@@ -704,8 +725,8 @@ impl Player {
                     let tempo = if self.state.play {
                         // Calculate tempo
                         let relative_tempo = match direction {
-                            Direction::Forward => 1.0 + tempo_playing,
-                            Direction::Backward => 1.0 - tempo_playing,
+                            Direction::Forward => tempo_playing,
+                            Direction::Backward => -tempo_playing,
                         };
 
                         self.state.tempo * relative_tempo
@@ -718,15 +739,14 @@ impl Player {
                         self.ramp_up();
 
                         // Calculate tempo
-                        let relative_tempo = 1.0 - tempo_paused;
-                        self.state.tempo * relative_tempo
+                        -tempo_paused
                     };
-
-                    self.set_tempo(tempo, true);
+                    self.automation_parameters
+                        .jogwheel_tempo
+                        .insert_point(self.slice_end, tempo);
                 }
                 NudgeKind::Disable => {
                     if let Some(Nudging {
-                        backup_tempo,
                         backup_play,
                         backup_reverse,
                     }) = self.is_nudging.take()
@@ -737,11 +757,13 @@ impl Player {
                                 ramp_end_time_samples,
                                 [
                                     PlayerCommand::SetPlay(false),
-                                    PlayerCommand::SetTempo(backup_tempo),
                                     PlayerCommand::SetReverse(backup_reverse),
                                 ],
                             );
                         }
+                        self.automation_parameters
+                            .jogwheel_tempo
+                            .insert_point(self.slice_end, 0.0);
                     }
                 }
             },

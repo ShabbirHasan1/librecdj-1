@@ -23,7 +23,10 @@ pub trait SampleAccurateTrait {
         &self,
         time: IntoRelativeSampleTime,
     ) -> Option<RelativeSampleTime>;
-    fn advance_until(&mut self, advance_time: RelativeSampleTime);
+    fn advance_until<IntoRelativeSampleTime: Into<RelativeSampleTime> + Copy>(
+        &mut self,
+        advance_time: IntoRelativeSampleTime,
+    );
     fn zip<'a, B: SampleAccurateTrait>(
         &'a mut self,
         other: &'a mut B,
@@ -70,7 +73,10 @@ where
         min(a, b)
     }
 
-    fn advance_until(&mut self, advance_time: RelativeSampleTime) {
+    fn advance_until<IntoRelativeSampleTime: Into<RelativeSampleTime> + Copy>(
+        &mut self,
+        advance_time: IntoRelativeSampleTime,
+    ) {
         self.a.advance_until(advance_time);
         self.b.advance_until(advance_time);
     }
@@ -95,7 +101,11 @@ where
         }
     }
 
-    fn advance_until(&mut self, advance_time: RelativeSampleTime) {
+    fn advance_until<IntoRelativeSampleTime: Into<RelativeSampleTime>>(
+        &mut self,
+        advance_time: IntoRelativeSampleTime,
+    ) {
+        let advance_time = advance_time.into();
         if let Some(pos) = self.insert_interpolated_point(advance_time) {
             // let pos = pos.wrapping_sub(1);
             self.queue_mut().drain(0..pos);
@@ -127,7 +137,11 @@ where
         }
     }
 
-    fn advance_until(&mut self, advance_time: RelativeSampleTime) {
+    fn advance_until<IntoRelativeSampleTime: Into<RelativeSampleTime> + Copy>(
+        &mut self,
+        advance_time: IntoRelativeSampleTime,
+    ) {
+        let advance_time = advance_time.into();
         let advance_pos = self.iter().position(|x| match x {
             (time, _) if Into::<RelativeSampleTime>::into(*time) == advance_time => true,
             (time, _) if Into::<RelativeSampleTime>::into(*time) > advance_time => {
@@ -227,7 +241,7 @@ mod tests {
         parameter_a.insert_point(4, 42.0);
 
         assert_eq!(parameter_a.front_time(), Some(1.into()));
-        parameter_a.advance_until(4.into());
+        parameter_a.advance_until(4);
         assert_eq!(parameter_a.queue, vec![(0.into(), 42.0)]);
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
@@ -237,7 +251,7 @@ mod tests {
         parameter_a.insert_point(4, 42.0);
 
         assert_eq!(parameter_a.front_time(), Some(1.into()));
-        parameter_a.advance_until(1.into());
+        parameter_a.advance_until(1);
         assert_eq!(parameter_a.queue, vec![(0.into(), 0.0), (3.into(), 42.0)]);
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
@@ -246,7 +260,7 @@ mod tests {
         parameter_a.insert_point(0, 42.0);
 
         assert_eq!(parameter_a.front_time(), Some(0.into()));
-        parameter_a.advance_until(100.into());
+        parameter_a.advance_until(100);
         assert_eq!(parameter_a.queue, vec![(0.into(), 42.0)]);
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
@@ -258,7 +272,7 @@ mod tests {
         parameter_a.insert_point(100, 12.0);
 
         assert_eq!(parameter_a.front_time(), Some(0.into()));
-        parameter_a.advance_until(102.into());
+        parameter_a.advance_until(102);
         assert_eq!(parameter_a.queue, vec![(0.into(), 12.0)]);
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
@@ -270,12 +284,12 @@ mod tests {
         parameter_a.insert_point(100, 12.0);
 
         assert_eq!(parameter_a.front_time(), Some(0.into()));
-        parameter_a.advance_until(1.into());
+        parameter_a.advance_until(1);
         assert_eq!(
             parameter_a.queue,
             vec![(0.into(), 44.0), (11.into(), 300.0), (99.into(), 12.0)]
         );
-        parameter_a.advance_until(1.into());
+        parameter_a.advance_until(1);
         assert_eq!(
             parameter_a.queue,
             vec![
@@ -292,14 +306,14 @@ mod tests {
         assert_eq!(parameter_a.value_at(0), Some(0.0));
 
         assert_eq!(parameter_a.next_time_after(0), Some(1440.into()));
-        parameter_a.advance_until(1024.into());
+        parameter_a.advance_until(1024);
         assert_eq!(
             parameter_a.value_at(0),
             Some(linear_interpolation(0.0, 1.0, 1024.0 / 1440.0))
         );
 
         assert_eq!(parameter_a.next_time_after(0), Some(416.into()));
-        parameter_a.advance_until(416.into());
+        parameter_a.advance_until(416);
         assert_eq!(parameter_a.value_at(0), Some(1.0));
         assert_eq!(parameter_a.queue, vec![(0.into(), 1.0)]);
     }
@@ -346,7 +360,7 @@ mod tests {
         command_queue.push_back((4.into(), 24));
         command_queue.push_back((12.into(), 42));
 
-        command_queue.advance_until(12.into());
+        command_queue.advance_until(12);
         assert_eq!(command_queue, vec![(0.into(), 42)]);
     }
 
@@ -378,7 +392,7 @@ mod tests {
             vec![0.into()..1.into(), 1.into()..4.into(), 4.into()..12.into()]
         );
 
-        parameter_a.zip(&mut command_queue).advance_until(24.into());
+        parameter_a.zip(&mut command_queue).advance_until(24);
 
         println!("{:#?}", parameter_a.queue);
         println!("{:#?}", command_queue);
@@ -403,7 +417,7 @@ mod tests {
             parameter_a.zip(&mut command_queue).front_time(),
             Some(1.into())
         );
-        parameter_a.zip(&mut command_queue).advance_until(1.into());
+        parameter_a.zip(&mut command_queue).advance_until(1);
 
         assert_eq!(
             parameter_a.zip(&mut command_queue).front_time(),
