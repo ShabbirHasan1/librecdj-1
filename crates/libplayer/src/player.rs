@@ -122,7 +122,7 @@ impl Player {
             command_queue: VecDeque::with_capacity(32),
             automation_parameters: PlayerAutomationParameters {
                 gain: AutomationParameter::new_with_initial(8, 0.0),
-                jogwheel_tempo: AutomationParameter::new_with_initial(8, 0.0),
+                jogwheel_tempo: AutomationParameter::new_with_initial(8, 1.0),
                 tempo: AutomationParameter::new_with_initial(8, 1.0),
             },
             sample_since_start: 0,
@@ -255,7 +255,6 @@ impl Player {
     }
 
     /// Write the resampled samples for this slice
-    #[allow(clippy::too_many_arguments)]
     fn process_slice(
         &mut self,
         // Sample rate requested by audio host
@@ -263,31 +262,6 @@ impl Player {
         buffer_slice_left: &mut [f32],
         buffer_slice_right: &mut [f32],
     ) {
-        // Figure out the chunk_size
-        // TODO: Rename this to slice_size ?
-        let chunk_size = buffer_slice_left.len();
-        self.chunk_size = chunk_size;
-        if chunk_size == 0 {
-            // Guard against writing zero samples
-            return;
-        }
-
-        let jogwheel_tempo = self
-            .automation_parameters
-            .jogwheel_tempo
-            .value_at(self.slice_end);
-        let tempo = self
-            .automation_parameters
-            .tempo
-            .value_at(self.slice_end)
-            .unwrap_or(1.0)
-            + self
-                .automation_parameters
-                .jogwheel_tempo
-                .value_at(self.slice_end)
-                .unwrap_or(0.0);
-        self.set_tempo(tempo, true);
-
         macro_rules! cleanup {
             () => {
                 self.sample_since_start = self
@@ -295,6 +269,36 @@ impl Player {
                     .wrapping_add(self.slice_end.0 - self.slice_start.0);
             };
         }
+
+        // Figure out the chunk_size
+        let chunk_size = buffer_slice_left.len();
+        self.chunk_size = chunk_size;
+        if chunk_size == 0 {
+            // Guard against writing zero samples
+            cleanup!();
+            return;
+        }
+
+        // Update the tempo of the resampler
+        // We recalculate it but if it's the same the resampler
+        // doesn't waste time
+        let jogwheel_tempo = self
+            .automation_parameters
+            .jogwheel_tempo
+            .value_at(self.slice_end);
+        let pitch_tempo = self
+            .automation_parameters
+            .tempo
+            .value_at(self.slice_end)
+            .unwrap_or(1.0);
+
+        let tempo = pitch_tempo * jogwheel_tempo.unwrap_or(1.0);
+
+        #[allow(clippy::expect_used)]
+        self.resampler
+            .set_tempo(tempo as f64, true)
+            .expect("Invalid tempo");
+        self.state.tempo = pitch_tempo;
 
         let sample_rate_in = match &self.sample_loader.samples {
             Some(samples) => samples.rate,
@@ -507,21 +511,10 @@ impl Player {
     }
 
     /// Update the tempo in state and resampler
-    pub fn set_tempo(&mut self, tempo: f32, ramp: bool) {
-        let tempo = tempo as f64;
-        if tempo > MAX_TEMPO_RATIO {
-            warn!("Setting tempo greater then MAX_TEMPO_RATIO");
-        }
-        if tempo < MIN_TEMPO_RATIO {
-            warn!("Setting tempo smaller then MIN_TEMPO_RATIO");
-        }
-        let tempo = tempo.clamp(MIN_TEMPO_RATIO, MAX_TEMPO_RATIO);
-        self.state.tempo = tempo as f32;
-
-        #[allow(clippy::expect_used)]
-        self.resampler
-            .set_tempo(tempo as f64, ramp)
-            .expect("Failed applying tempo");
+    pub fn set_tempo(&mut self, tempo: f32, ramp: bool) -> Result<(), PlayerError> {
+        self.resampler.set_tempo(tempo as f64, ramp)?;
+        self.state.tempo = tempo;
+        Ok(())
     }
 
     pub fn event(&mut self) -> Option<PlayerEvent> {
@@ -729,7 +722,7 @@ impl Player {
                             Direction::Backward => -tempo_playing,
                         };
 
-                        self.state.tempo * relative_tempo
+                        1.0 + relative_tempo
                     } else {
                         self.state.reverse = direction.is_reverse();
 
@@ -739,7 +732,7 @@ impl Player {
                         self.ramp_up();
 
                         // Calculate tempo
-                        -tempo_paused
+                        1.0 - tempo_paused
                     };
                     self.automation_parameters
                         .jogwheel_tempo
@@ -763,7 +756,7 @@ impl Player {
                         }
                         self.automation_parameters
                             .jogwheel_tempo
-                            .insert_point(self.slice_end, 0.0);
+                            .insert_point(self.slice_end, 1.0);
                     }
                 }
             },
@@ -895,6 +888,7 @@ impl Player {
                     ($ramp:expr) => {
                         self.state.reverse = !jogwheel.direction_forward;
                         self.set_tempo(0.1 + jogwheel.interval.abs() as f32 * 128.0, $ramp)
+                            .expect("Invalid tempo")
                     };
                     () => {
                         set_absolute_jog_tempo!(true)
@@ -907,6 +901,7 @@ impl Player {
                             None => self.state.tempo,
                         };
                         self.set_tempo(original_tempo + jogwheel.interval as f32 * 16.0, $ramp)
+                            .expect("Invalid tempo")
                     };
                     () => {
                         set_relative_jog_tempo!(true)
@@ -1126,8 +1121,7 @@ impl Player {
         clone_player.state.clone_into(&mut self.state);
         self.sample_loader
             .load_samples(clone_player.sample_loader.samples.clone())?;
-        self.resampler
-            .set_tempo(clone_player.state.tempo as f64, false)?;
+        self.set_tempo(clone_player.state.tempo as f32, false);
         Ok(())
     }
 
