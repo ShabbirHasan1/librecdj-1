@@ -382,6 +382,7 @@ impl MidiMapping for DenonSC2000 {
                     is_scratching: self.jogwheel.scratching(),
                     interval: relative_tempo_change as f64,
                     direction_forward,
+                    interval_length_samples: 120
                 }),
             })
         }

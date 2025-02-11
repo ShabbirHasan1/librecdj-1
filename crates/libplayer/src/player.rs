@@ -71,11 +71,6 @@ pub struct Player {
     is_nudging: Option<Nudging>,
     is_jogwheel_play: Option<JogwheelState>,
 
-    /// Queue of [`AfterEffect`]. See [`AfterEffect`] for more details.
-    ///
-    /// Currently this is limited to 16 effects and in case of an
-    /// overrun the player will panic. We might want to increase this
-    /// at some point and probably switch to an rtrb.
     events: Queue<PlayerEvent, 16>,
 
     pub command_queue: CommandQueue<PlayerCommand>,
@@ -292,7 +287,7 @@ impl Player {
             .value_at(self.slice_end)
             .unwrap_or(1.0);
 
-        let tempo = pitch_tempo * jogwheel_tempo.unwrap_or(1.0);
+        let tempo = pitch_tempo + jogwheel_tempo.unwrap_or(1.0);
 
         #[allow(clippy::expect_used)]
         self.resampler
@@ -887,8 +882,12 @@ impl Player {
                 macro_rules! set_absolute_jog_tempo {
                     ($ramp:expr) => {
                         self.state.reverse = !jogwheel.direction_forward;
-                        self.set_tempo(0.1 + jogwheel.interval.abs() as f32 * 128.0, $ramp)
-                            .expect("Invalid tempo")
+                        let insert_time = self.slice_start.0 + jogwheel.interval_length_samples;
+                        let jogwheel_tempo = jogwheel.interval.abs() as f32 * 128.0;
+                        println!("set_absolute_jog_tempo jogwheel_tempo={jogwheel_tempo} insert_time={insert_time}");
+                        self.automation_parameters
+                            .jogwheel_tempo
+                            .insert_point(insert_time, jogwheel_tempo);
                     };
                     () => {
                         set_absolute_jog_tempo!(true)
@@ -896,12 +895,12 @@ impl Player {
                 }
                 macro_rules! set_relative_jog_tempo {
                     ($ramp:expr) => {
-                        let original_tempo = match self.is_jogwheel_play {
-                            Some(jogwheel) => jogwheel.backup_tempo,
-                            None => self.state.tempo,
-                        };
-                        self.set_tempo(original_tempo + jogwheel.interval as f32 * 16.0, $ramp)
-                            .expect("Invalid tempo")
+                        let insert_time = self.slice_start.0 + jogwheel.interval_length_samples;
+                        let jogwheel_tempo = jogwheel.interval as f32 * 16.0;
+                        println!("set_relative_jog_tempo jogwheel_tempo={jogwheel_tempo} insert_time={insert_time}");
+                        self.automation_parameters
+                            .jogwheel_tempo
+                            .insert_point(insert_time, jogwheel_tempo);
                     };
                     () => {
                         set_relative_jog_tempo!(true)

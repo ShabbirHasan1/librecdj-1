@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     command_queue::CommandQueueTrait, sample_loader::Samples, state::PlayerStateMetadata,
-    LoopState, Player,
+    LoopState, Player, RelativeSampleTime,
 };
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -298,6 +298,7 @@ pub struct JogWheelKind {
     pub is_scratching: bool,
     pub interval: f64,
     pub direction_forward: bool,
+    pub interval_length_samples: usize,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq)]
