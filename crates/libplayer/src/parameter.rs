@@ -21,7 +21,7 @@ pub enum ValueAt<T> {
 }
 
 #[derive(Debug, PartialEq, Clone, Default)]
-pub struct AutomationParameter<T> {
+pub struct AutomationParameter<T, const SIZE: usize> {
     pub queue: VecDeque<(RelativeSampleTime, T)>,
 }
 
@@ -42,7 +42,14 @@ where
         self.queue().binary_search_by(|(t, _)| t.cmp(&time))
     }
 
-    fn value_at<IntoTime: Into<RelativeSampleTime> + Copy>(&mut self, time: IntoTime) -> Option<T> {
+    fn value_at<IntoTime: Into<RelativeSampleTime> + Copy>(&mut self, time: IntoTime) -> T {
+        self.value_at_option(time).expect("Is queue empty?")
+    }
+
+    fn value_at_option<IntoTime: Into<RelativeSampleTime> + Copy>(
+        &mut self,
+        time: IntoTime,
+    ) -> Option<T> {
         match self.value_at2(time) {
             ValueAt::Real(_, value) | ValueAt::Interpolated(_, value) => Some(value),
             ValueAt::NotAvailable => None,
@@ -131,17 +138,17 @@ where
     }
 }
 
-impl<T> AutomationParameter<T> {
-    pub fn new(queue_size: usize) -> Self {
-        Self {
-            queue: VecDeque::with_capacity(queue_size),
-        }
-    }
-
-    pub fn new_with_initial(queue_size: usize, init: T) -> Self {
-        let mut result = Self::new(queue_size);
+impl<T, const SIZE: usize> AutomationParameter<T, SIZE> {
+    pub fn new(init: T) -> Self {
+        let mut result = Self::new_empty();
         result.insert_point(0, init);
         result
+    }
+
+    pub fn new_empty() -> Self {
+        Self {
+            queue: VecDeque::with_capacity(SIZE),
+        }
     }
 
     pub(crate) fn find_closest_point<IntoTime: Into<RelativeSampleTime>>(
@@ -173,13 +180,13 @@ impl<T> AutomationParameter<T> {
     }
 }
 
-impl AutomationParameterTrait<f32> for AutomationParameter<f32> {
+impl<const SIZE: usize> AutomationParameterTrait<f32> for AutomationParameter<f32, SIZE> {
     fn interpolate(a: f32, b: f32, ratio: f32) -> f32 {
         linear_interpolation(a, b, ratio)
     }
 }
 
-impl<T> AutomationParameterQueueTrait<T> for AutomationParameter<T> {
+impl<T, const SIZE: usize> AutomationParameterQueueTrait<T> for AutomationParameter<T, SIZE> {
     fn queue(&self) -> &VecDeque<(RelativeSampleTime, T)> {
         &self.queue
     }
@@ -188,13 +195,14 @@ impl<T> AutomationParameterQueueTrait<T> for AutomationParameter<T> {
     }
 }
 
-impl<T, Number, const Size: usize> From<&[(Number, T); Size]> for AutomationParameter<T>
+impl<T, Number, const SIZE: usize> From<&[(Number, T); SIZE]> for AutomationParameter<T, SIZE>
 where
     T: Copy + Clone,
     Number: num_traits::PrimInt + Into<RelativeSampleTime>,
 {
-    fn from(value: &[(Number, T); Size]) -> Self {
-        let mut automation_parameter = AutomationParameter::new(value.len() * 2);
+    fn from(value: &[(Number, T); SIZE]) -> Self {
+        let mut automation_parameter: AutomationParameter<T, SIZE> =
+            AutomationParameter::new_empty();
         value
             .iter()
             .for_each(|v| automation_parameter.insert_point(v.0, v.1));
@@ -220,7 +228,7 @@ mod tests {
 
     #[test]
     pub fn check_automation_parameter() {
-        let mut p = AutomationParameter::new(8);
+        let mut p = AutomationParameter::<f32, 8>::new(0.0);
 
         p.insert_line(0..12, 0.0..=1.0);
         p.insert_line(12..24, 1.0..=0.0);
@@ -230,19 +238,16 @@ mod tests {
             [(0.into(), 0.0), (12.into(), 1.0), (24.into(), 0.0)]
         );
 
-        assert_eq!(p.value_at(25), Some(0.0));
-        assert_eq!(p.value_at(24), Some(0.0));
-        assert_eq!(
-            p.value_at(23),
-            Some(linear_interpolation(1.0, 0.0, 11.0 / 12.0))
-        );
+        assert_eq!(p.value_at(25), 0.0);
+        assert_eq!(p.value_at(24), 0.0);
+        assert_eq!(p.value_at(23), linear_interpolation(1.0, 0.0, 11.0 / 12.0));
     }
     #[test]
     pub fn check_automation_parameter_bug_no1() {
-        let mut p = AutomationParameter::new_with_initial(8, 0.0);
+        let mut p = AutomationParameter::<_, 8>::new(0.0);
         p.insert_point(23, 1.0);
         p.advance_until(100);
-        assert_eq!(p.value_at(0), Some(1.0));
-        assert_eq!(p.value_at(200), Some(1.0));
+        assert_eq!(p.value_at(0), 1.0);
+        assert_eq!(p.value_at(200), 1.0);
     }
 }

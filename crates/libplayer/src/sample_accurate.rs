@@ -82,7 +82,7 @@ where
     }
 }
 
-impl<T> SampleAccurateTrait for AutomationParameter<T>
+impl<T, const SIZE: usize> SampleAccurateTrait for AutomationParameter<T, SIZE>
 where
     T: Copy + std::fmt::Debug,
     Self: AutomationParameterTrait<T>,
@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn check_sample_accurate_automatable_parameter() {
         // Case 1
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);
 
@@ -246,7 +246,7 @@ mod tests {
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
         // Case 2
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);
 
@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
         // Case 3
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         parameter_a.insert_point(0, 42.0);
 
         assert_eq!(parameter_a.front_time(), Some(0.into()));
@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
         // Case 4
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         parameter_a.insert_point(0, 42.0);
         parameter_a.insert_point(1, 44.0);
         parameter_a.insert_point(12, 300.0);
@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
         // Case 5
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         parameter_a.insert_point(0, 42.0);
         parameter_a.insert_point(1, 44.0);
         parameter_a.insert_point(12, 300.0);
@@ -301,26 +301,26 @@ mod tests {
         assert_eq!(parameter_a.front_time(), Some(0.into()));
 
         // Case 6
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         parameter_a.insert_line(0..1440, 0.0..=1.0);
-        assert_eq!(parameter_a.value_at(0), Some(0.0));
+        assert_eq!(parameter_a.value_at_option(0), Some(0.0));
 
         assert_eq!(parameter_a.next_time_after(0), Some(1440.into()));
         parameter_a.advance_until(1024);
         assert_eq!(
-            parameter_a.value_at(0),
+            parameter_a.value_at_option(0),
             Some(linear_interpolation(0.0, 1.0, 1024.0 / 1440.0))
         );
 
         assert_eq!(parameter_a.next_time_after(0), Some(416.into()));
         parameter_a.advance_until(416);
-        assert_eq!(parameter_a.value_at(0), Some(1.0));
+        assert_eq!(parameter_a.value_at_option(0), Some(1.0));
         assert_eq!(parameter_a.queue, vec![(0.into(), 1.0)]);
     }
 
     #[test]
     fn check_sample_accurate_next_time_after_automatable_parameter() {
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);
 
@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn check_sample_accurate_iterator_automatable_parameter() {
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);
 
@@ -378,7 +378,7 @@ mod tests {
     }
     #[test]
     fn check_sample_accurate_iterator_zip_automatable_parameter_vec_deque() {
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);
 
@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn check_sample_accurate() {
-        let mut parameter_a: AutomationParameter<f32> = AutomationParameter::new(8);
+        let mut parameter_a: AutomationParameter<f32, 8> = AutomationParameter::new_empty();
         let mut command_queue: VecDeque<(RelativeSampleTime, i64)> = VecDeque::with_capacity(8);
 
         parameter_a.insert_point(1, 0.0);

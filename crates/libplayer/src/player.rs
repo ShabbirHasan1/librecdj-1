@@ -32,9 +32,9 @@ pub enum PlayerError {
 
 #[derive(Debug, Clone)]
 pub struct PlayerAutomationParameters {
-    gain: AutomationParameter<f32>,
-    jogwheel_tempo: AutomationParameter<f32>,
-    tempo: AutomationParameter<f32>,
+    gain: AutomationParameter<f32, 8>,
+    jogwheel_tempo: AutomationParameter<f32, 8>,
+    tempo: AutomationParameter<f32, 8>,
 }
 
 pub struct Player {
@@ -116,9 +116,9 @@ impl Player {
             events: Queue::new(),
             command_queue: VecDeque::with_capacity(32),
             automation_parameters: PlayerAutomationParameters {
-                gain: AutomationParameter::new_with_initial(8, 0.0),
-                jogwheel_tempo: AutomationParameter::new_with_initial(8, 1.0),
-                tempo: AutomationParameter::new_with_initial(8, 1.0),
+                gain: AutomationParameter::new(0.0),
+                jogwheel_tempo: AutomationParameter::new(1.0),
+                tempo: AutomationParameter::new(1.0),
             },
             sample_since_start: 0,
         }
@@ -281,13 +281,9 @@ impl Player {
             .automation_parameters
             .jogwheel_tempo
             .value_at(self.slice_end);
-        let pitch_tempo = self
-            .automation_parameters
-            .tempo
-            .value_at(self.slice_end)
-            .unwrap_or(1.0);
+        let pitch_tempo = self.automation_parameters.tempo.value_at(self.slice_end);
 
-        let tempo = pitch_tempo + jogwheel_tempo.unwrap_or(1.0);
+        let tempo = pitch_tempo + jogwheel_tempo;
 
         #[allow(clippy::expect_used)]
         self.resampler
@@ -486,21 +482,18 @@ impl Player {
             }
         }
 
-        // TODO: value_at should not return an Option
         let gain_start = self.automation_parameters.gain.value_at(self.slice_start);
         let gain_end = self.automation_parameters.gain.value_at(self.slice_end);
-        if let (Some(gain_start), Some(gain_end)) = (gain_start, gain_end) {
-            println!(
-                "ramping {gain_start}..={gain_end} slice_start={} slice_end={}",
-                self.slice_start, self.slice_end
-            );
-            println!(
-                "automation_parameters.gain={:#?}",
-                self.automation_parameters.gain.queue
-            );
-            ramp(gain_start, gain_end, buffer_slice_left);
-            ramp(gain_start, gain_end, buffer_slice_right);
-        }
+        println!(
+            "ramping {gain_start}..={gain_end} slice_start={} slice_end={}",
+            self.slice_start, self.slice_end
+        );
+        println!(
+            "automation_parameters.gain={:#?}",
+            self.automation_parameters.gain.queue
+        );
+        ramp(gain_start, gain_end, buffer_slice_left);
+        ramp(gain_start, gain_end, buffer_slice_right);
 
         cleanup!();
     }
