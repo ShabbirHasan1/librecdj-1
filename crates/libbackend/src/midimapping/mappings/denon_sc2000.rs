@@ -58,6 +58,8 @@ impl TryFrom<u8> for MidiNote {
 
 const LOOP_SIZES: [f32; 4] = [1.0, 2.0, 4.0, 16.0];
 
+const MIN_JOGWHEEL_TICK_LATENCY_MS: usize = 2; 
+
 
 
 pub struct DenonSC2000 {
@@ -375,6 +377,8 @@ impl MidiMapping for DenonSC2000 {
         _send_midi: SendMidi<'_>,
     ) {
         if let Some((direction_forward, relative_tempo_change)) = self.jogwheel.process(audio_engine.sample_rate(), audio_engine.frame_size()) {
+            let interval_length_samples = audio_engine.sample_rate() as usize / 1000 * MIN_JOGWHEEL_TICK_LATENCY_MS;
+            println!("interval_length_samples={interval_length_samples}");
             audio_engine.command(AudioEngineCommand::Deck {
                 index: self.active_deck,
                 time: 0,
@@ -382,7 +386,7 @@ impl MidiMapping for DenonSC2000 {
                     is_scratching: self.jogwheel.scratching(),
                     interval: relative_tempo_change as f64,
                     direction_forward,
-                    interval_length_samples: 120
+                    interval_length_samples
                 }),
             })
         }
