@@ -2,7 +2,10 @@ use jack::{jack_sys::jackctl_parameter_get_long_description, AudioOut, MidiIn, P
 use rtrb::{Consumer, Producer};
 use tracing::{debug, info};
 
-use crate::scratch_engine::ScratchEngine;
+use crate::{scratch_engine::ScratchEngine, LowPass};
+
+pub const INTERVALS_PER_ROUND: f64 = 2048.0;
+pub const ROUNDS_PER_MINUTE: f64 = 33.33;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 struct Midi {
@@ -10,11 +13,31 @@ struct Midi {
     bytes: (u8, u8, u8),
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Event {
-    Jog { frame: u32, time: u32, value: i32 },
-    JogTouch { frame: u32, time: u32 },
-    JogRelease { frame: u32, time: u32 },
+    Jog {
+        frame: u32,
+        time: u32,
+        value: i32,
+    },
+    JogTouch {
+        frame: u32,
+        time: u32,
+    },
+    JogRelease {
+        frame: u32,
+        time: u32,
+    },
+    JogPID {
+        frame: u32,
+        time: u32,
+        value: f64,
+    },
+    PlayerPosition {
+        frame: u32,
+        time: u32,
+        position_secs: f64,
+    },
 }
 impl From<RawMidi<'_>> for Midi {
     fn from(value: RawMidi) -> Self {
@@ -34,6 +57,8 @@ struct JackProcessHandler {
     midi_in: Port<MidiIn>,
     producer: Producer<Event>,
     scratch_engine: ScratchEngine,
+    jogwheel: Jogwheel,
+    player: DummyPlayer,
 }
 
 impl JackProcessHandler {
@@ -45,27 +70,34 @@ impl JackProcessHandler {
             debug!("midi={midi:?}");
             let r#type = midi.bytes.0 >> 4;
             match midi.bytes {
-                (status, 0x51, value) if r#type == 0xB => {
+                (_status, 0x51, value) if r#type == 0xB => {
                     let value = value as i32 - 64;
-                    self.producer.push(Event::Jog {
-                        frame,
-                        time: midi.time,
-                        value,
-                    });
+                    self.jogwheel.tick(midi.time, value);
+                    self.producer
+                        .push(Event::Jog {
+                            frame,
+                            time: midi.time,
+                            value,
+                        })
+                        .expect("Failed pushing to gui channel");
                 }
-                (status, 0x51, 64) if r#type == 0x9 => {
+                (_status, 0x51, 64) if r#type == 0x9 => {
                     debug!("jog touch");
-                    self.producer.push(Event::JogTouch {
-                        frame,
-                        time: midi.time,
-                    });
+                    self.producer
+                        .push(Event::JogTouch {
+                            frame,
+                            time: midi.time,
+                        })
+                        .expect("Failed pushing to gui channel");
                 }
-                (status, 0x51, 0) if r#type == 0x8 => {
+                (_status, 0x51, 0) if r#type == 0x8 => {
                     debug!("jog release");
-                    self.producer.push(Event::JogRelease {
-                        frame,
-                        time: midi.time,
-                    });
+                    self.producer
+                        .push(Event::JogRelease {
+                            frame,
+                            time: midi.time,
+                        })
+                        .expect("Failed pushing to gui channel");
                 }
                 _ => (),
             }
@@ -78,9 +110,29 @@ impl jack::ProcessHandler for JackProcessHandler {
         //assert_no_alloc::assert_no_alloc(|| {
 
         let sample_rate_out = client.sample_rate();
-        let frame_count = ps.last_frame_time();
+        let last_time_frame = ps.last_frame_time();
+        let frame_size = ps.n_frames();
+        let frame_time = client.frame_time();
+        // println!("frame_time={frame_time}",);
+        // println!("last_frame_time={}", last_time_frame);
+        // println!("frame_size={}", frame_size);
 
         self.handle_midi(client, ps);
+
+        if let Some((direction, tempo)) = self
+            .jogwheel
+            .process(sample_rate_out as f64, frame_size as usize)
+        {
+            self.player.set_tempo(tempo as f64);
+        }
+        self.player
+            .process(frame_size as f64, sample_rate_out as f64);
+        let frame = ps.last_frame_time();
+        self.producer.push(Event::PlayerPosition {
+            frame,
+            time: frame_size,
+            position_secs: self.player.position_seconds,
+        });
 
         jack::Control::Continue
     }
@@ -118,13 +170,6 @@ impl JackBackend {
                     .expect(&format!("Failed registering midi in port {}", $name))
             };
         }
-        macro_rules! register_port_midi_out {
-            ($name:expr) => {
-                jack_client
-                    .register_port($name, jack::MidiOut)
-                    .expect(&format!("Failed registering midi out port {}", $name))
-            };
-        }
         let out_a_l = register_port_audio_out!("deck_a_L");
         let out_a_r = register_port_audio_out!("deck_a_R");
 
@@ -136,6 +181,8 @@ impl JackBackend {
             midi_in,
             producer,
             scratch_engine: ScratchEngine::new(0.8, jack_client.sample_rate()),
+            jogwheel: Jogwheel::new(INTERVALS_PER_ROUND as i32, ROUNDS_PER_MINUTE as f32),
+            player: DummyPlayer::new(),
         };
 
         let async_client = jack_client.activate_async((), process_handler).unwrap();
@@ -143,7 +190,142 @@ impl JackBackend {
 
         JackBackend {
             _async_client: async_client,
-            consumer: consumer,
+            consumer,
         }
     }
+}
+
+struct DummyPlayer {
+    old_tempo: f64,
+    tempo: f64,
+    position_seconds: f64,
+}
+
+impl DummyPlayer {
+    pub fn new() -> Self {
+        Self {
+            tempo: 1.0,
+            old_tempo: 0.0,
+            position_seconds: 0.0,
+        }
+    }
+
+    pub fn set_tempo(&mut self, tempo: f64) {
+        self.tempo = tempo;
+    }
+
+    pub fn process(&mut self, frame_size_samples: f64, sample_rate: f64) {
+        let frame_size_seconds = frame_size_samples / sample_rate;
+
+        let old_tempo_progress_samples = self.old_tempo;
+        let relative_progress_samples =
+            (frame_size_samples.powi(2) * (self.tempo - self.old_tempo).powi(2)).sqrt();
+
+        let absolute_progress_samples = old_tempo_progress_samples + relative_progress_samples;
+        let absolute_progress_seconds = absolute_progress_samples / sample_rate;
+
+        self.position_seconds += absolute_progress_seconds;
+        if relative_progress_samples > 0. {
+            println!("relative_progress_sampless={}", relative_progress_samples);
+            println!("position_seconds={}", self.position_seconds);
+            println!("tempo={}", self.tempo);
+            println!("position_angle={}", self.jogwheel_angle());
+        }
+    }
+
+    pub fn accum(&self) -> f32 {
+        0.0
+    }
+
+    pub fn jogwheel_angle(&self) -> f32 {
+        position_seconds_to_jogwheel_interval(self.position_seconds)
+    }
+}
+
+pub struct Jogwheel {
+    intervals_per_rev: i32,
+    rpm: f32,
+    filter: LowPass,
+
+    dx: f32,
+
+    received_tick: bool,
+    direction_forward: bool,
+    is_scratching: bool,
+    last_tempo: f32,
+
+    interval_collector: f64,
+}
+
+impl Jogwheel {
+    pub fn new(intervals_per_rev: i32, rpm: f32) -> Self {
+        let intervals_per_second = (rpm * intervals_per_rev as f32) / 60.0;
+        let dx = 1.0 / intervals_per_second;
+
+        Self {
+            intervals_per_rev,
+            rpm,
+            filter: LowPass::new(0.8),
+
+            dx,
+
+            received_tick: false,
+            direction_forward: true,
+            is_scratching: false,
+            last_tempo: 0.0,
+            interval_collector: 0.0,
+        }
+    }
+
+    pub fn set_scratching(&mut self, is_scratching: bool) {
+        self.is_scratching = is_scratching;
+        self.received_tick = true;
+    }
+
+    pub fn scratching(&self) -> bool {
+        self.is_scratching
+    }
+
+    pub fn tick(&mut self, _time: u32, interval: i32) {
+        let interval = interval as f64 / self.intervals_per_rev as f64;
+        self.direction_forward = interval >= 0.0;
+        self.interval_collector += self.filter.insert(interval);
+        self.received_tick = true;
+    }
+
+    /// Return the relative tempo change
+    pub fn process(&mut self, sample_rate: f64, frame_size: usize) -> Option<(bool, f32)> {
+        self.interval_collector = 0.0;
+        if self.received_tick {
+            let relative_tempo_change = self.filter.value() as f32;
+            self.last_tempo = relative_tempo_change;
+
+            debug!("relative_tempo_change={relative_tempo_change}");
+            self.received_tick = false;
+            Some((self.direction_forward, self.last_tempo))
+        } else if self.last_tempo != 0.0 {
+            if self.filter.insert(self.last_tempo as f64 / 4.0_f64) < 0.0001 {
+                self.filter.reset();
+            }
+            let relative_tempo_change = self.filter.value() as f32;
+            self.last_tempo = relative_tempo_change;
+            self.direction_forward = true;
+            Some((self.direction_forward, self.last_tempo))
+        } else {
+            None
+        }
+    }
+}
+
+pub fn position_seconds_to_jogwheel_interval(position_seconds: f64) -> f32 {
+    let RPS: f64 = ROUNDS_PER_MINUTE / 60.0;
+    let position_rounds = (position_seconds * RPS) as f32;
+    let position_interval = position_rounds * INTERVALS_PER_ROUND as f32;
+
+    println!("position_angle={position_interval}");
+    position_interval
+}
+
+pub fn position_seconds_to_jogwheel_angle(position_seconds: f64) -> f32 {
+    position_seconds_to_jogwheel_interval(position_seconds) / INTERVALS_PER_ROUND as f32 * 360.0
 }

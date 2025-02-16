@@ -877,7 +877,7 @@ impl Player {
                         self.state.reverse = !jogwheel.direction_forward;
                         let insert_time = self.slice_start.0 + jogwheel.interval_length_samples;
                         let jogwheel_tempo = jogwheel.interval.abs() as f32 * 128.0;
-                        println!("set_absolute_jog_tempo jogwheel_tempo={jogwheel_tempo} insert_time={insert_time}");
+                        // println!("set_absolute_jog_tempo jogwheel_tempo={jogwheel_tempo} insert_time={insert_time}");
                         self.automation_parameters
                             .jogwheel_tempo
                             .insert_point(insert_time, jogwheel_tempo);
@@ -890,7 +890,7 @@ impl Player {
                     ($ramp:expr) => {
                         let insert_time = self.slice_start.0 + jogwheel.interval_length_samples;
                         let jogwheel_tempo = jogwheel.interval as f32 * 16.0;
-                        println!("set_relative_jog_tempo jogwheel_tempo={jogwheel_tempo} insert_time={insert_time}");
+                        // println!("set_relative_jog_tempo jogwheel_tempo={jogwheel_tempo} insert_time={insert_time}");
                         self.automation_parameters
                             .jogwheel_tempo
                             .insert_point(insert_time, jogwheel_tempo);

@@ -71,12 +71,12 @@ pub struct AudioEngine {
     /// Stores the currently used sample_rate
     /// This equals to last sample_rate_out value passed to [`AudioEngine::process`]
     /// In case [`AudioEngine::process`] got never called, the value is -1.0
-    sample_rate: f32,
+    pub sample_rate: f32,
 
     /// Stores the currently used sample_rate
     /// This equals to last len of buffer a out l passed to [`AudioEngine::process`]
     /// In case [`AudioEngine::process`] got never called, the value is 0
-    frame_size: usize,
+    pub frame_size: usize,
 
     pub to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
     from_gui_rx: rtrb::Consumer<AudioEngineCommand>,
@@ -85,7 +85,11 @@ pub struct AudioEngine {
     recv_job_result: rtrb::Consumer<JobResult>,
 
     /// The number of frames in the current process cycle.
-    frame_count: u32,
+    pub frame_count: u32,
+
+    /// Samples since start of audio engine. Gets incremented
+    /// each time process is called
+    pub samples_since_start: u32,
 }
 
 impl AudioEngine {
@@ -134,6 +138,7 @@ impl AudioEngine {
             frame_size: 0,
 
             frame_count: 0,
+            samples_since_start: 0,
         }
     }
 
@@ -261,6 +266,10 @@ impl AudioEngine {
             }
             deck.state.clone_into(&mut states[i]);
         }
+
+        self.samples_since_start = self
+            .samples_since_start
+            .wrapping_add(self.frame_size as u32);
 
         states
     }

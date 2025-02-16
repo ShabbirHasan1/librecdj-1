@@ -9,4 +9,4 @@ jack.workspace = true
 tracing.workspace = true
 rtrb.workspace = true
 tracing-subscriber.workspace = true
-# egui_plot.workspace = true
+egui_plot = "0.31.0"

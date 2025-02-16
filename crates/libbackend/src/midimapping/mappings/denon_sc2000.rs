@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::{
     audio_engine::{AudioEngine, AudioEngineCommand}, backend::BackendCommand, library::{LibraryCommand, Position}, midimapping::{
@@ -75,6 +75,8 @@ pub struct DenonSC2000 {
     force_led_update: bool,
 
     jog_search_accum: i64,
+
+    last_jogwheel_tick: u32,
 }
 
 impl DenonSC2000 {
@@ -94,7 +96,9 @@ impl DenonSC2000 {
             force_led_update: true,
             last_tempo: None,
 
-            jog_search_accum: 0
+            jog_search_accum: 0,
+
+            last_jogwheel_tick: 0
         }
     }
 }
@@ -200,6 +204,12 @@ impl MidiMapping for DenonSC2000 {
             // Jogwheel tick
             MidiNote::JogWheel if !self.shift_pressed && status == 0xB => {
                 let interval = (value as i32) - 64;
+                let current_time_samples = audio_engine.samples_since_start + time;
+                let tick_delta_samples = current_time_samples - self.last_jogwheel_tick;
+                let tick_delta_ms = tick_delta_samples as f32 / (audio_engine.sample_rate / 1000.);
+                // println!("current_time_samples={current_time_samples}");
+                println!("tick_delta_ms={} interval={interval}", tick_delta_ms);
+                self.last_jogwheel_tick = current_time_samples;
                 self.jogwheel.tick(time, interval);
             }
             // Joghweel touch
@@ -378,7 +388,7 @@ impl MidiMapping for DenonSC2000 {
     ) {
         if let Some((direction_forward, relative_tempo_change)) = self.jogwheel.process(audio_engine.sample_rate(), audio_engine.frame_size()) {
             let interval_length_samples = audio_engine.sample_rate() as usize / 1000 * MIN_JOGWHEEL_TICK_LATENCY_MS;
-            println!("interval_length_samples={interval_length_samples}");
+            // println!("interval_length_samples={interval_length_samples}");
             audio_engine.command(AudioEngineCommand::Deck {
                 index: self.active_deck,
                 time: 0,

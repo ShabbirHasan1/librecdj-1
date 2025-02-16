@@ -2,26 +2,35 @@ mod filter;
 mod jack;
 mod scratch_engine;
 
-use std::{f32::consts::TAU, thread::sleep, time::Duration};
+use std::{
+    ops::Neg,
+    time::{Duration, SystemTime},
+};
 
 use crate::jack::{Event, JackBackend};
-use eframe::{
-    egui::{self, vec2, Color32, Pos2, Sense, Stroke, Ui, Vec2},
-    Frame,
+use eframe::egui::{
+    self, vec2, Color32, Pos2, Sense, Stroke, SystemTheme, Ui, Vec2, ViewportBuilder,
 };
-use egui_plot::{Bar, BarChart, Line, Plot, PlotPoint, PlotPoints, Points};
+use egui_plot::{Bar, BarChart, Line, Plot, Points};
 use filter::LowPass;
-use rtrb::Consumer;
+use jack::position_seconds_to_jogwheel_interval;
 use tracing::{debug, info};
 
 fn main() {
     tracing_subscriber::fmt::init();
 
-    let native_options = eframe::NativeOptions::default();
+    let window_size = Vec2 {
+        x: 1280.0,
+        y: 540.0,
+    };
+    let native_options = eframe::NativeOptions {
+        viewport: ViewportBuilder::default().with_min_inner_size(window_size),
+        ..Default::default()
+    };
     eframe::run_native(
         "My egui App",
         native_options,
-        Box::new(|cc| Box::new(MyEguiApp::new(cc))),
+        Box::new(|cc| Ok(Box::new(MyEguiApp::new(cc)))),
     )
     .expect("Failed starting gui");
 }
@@ -33,12 +42,19 @@ struct MyEguiApp {
     accum: i32,
     raw_points: Vec<[f64; 2]>,
     lp_points: Vec<[f64; 2]>,
+    accum_points: Vec<[f64; 2]>,
     on_off_points: Vec<[f64; 2]>,
+    pid_points: Vec<[f64; 2]>,
     lp_filter: LowPass,
+
+    player_position_points: Vec<[f64; 2]>,
+    player_position_seconds: f64,
+
+    start_time: SystemTime,
 }
 
 impl MyEguiApp {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(_cc: &eframe::CreationContext<'_>) -> Self {
         // Customize egui here with cc.egui_ctx.set_fonts and cc.egui_ctx.set_visuals.
         // Restore app state using cc.storage (requires the "persistence" feature).
         // Use the cc.gl (a glow::Context) to create graphics shaders and buffers that you can use
@@ -51,8 +67,13 @@ impl MyEguiApp {
             accum: 0,
             raw_points: vec![],
             lp_points: vec![],
+            accum_points: vec![],
             on_off_points: vec![],
+            pid_points: vec![],
+            player_position_points: vec![],
             lp_filter: LowPass::new(0.8),
+            player_position_seconds: 0.,
+            start_time: SystemTime::now(),
         }
     }
     fn reset(&mut self) {
@@ -62,15 +83,20 @@ impl MyEguiApp {
         self.raw_points.clear();
         self.lp_points.clear();
         self.on_off_points.clear();
+        self.accum_points.clear();
+        self.player_position_points.clear();
+        self.start_time = SystemTime::now();
     }
 }
 
 impl eframe::App for MyEguiApp {
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while !self.jack_backend.consumer.is_empty() {
             let event = self.jack_backend.consumer.pop().expect("Failed popping");
             match event {
                 Event::Jog { frame, time, value } => {
+                    // self.jogwheel.tick(time, value);
+
                     let angle = 360.0 * (value as f32) / 2048.0;
                     self.angle -= angle;
                     self.accum += value;
@@ -79,8 +105,9 @@ impl eframe::App for MyEguiApp {
                     let lp_value = self.lp_filter.insert(value);
                     let lp_angle = 360.0 * (lp_value as f32) / 2048.0;
                     self.lp_angle -= lp_angle;
-                    self.raw_points.push([x, value as f64]);
+                    self.raw_points.push([x, value]);
                     self.lp_points.push([x, lp_value]);
+                    self.accum_points.push([x, self.accum as f64]);
                     debug!("self.angle={}", self.angle);
                     debug!("self.accum={}", self.accum);
                 }
@@ -92,18 +119,27 @@ impl eframe::App for MyEguiApp {
                     let x = (frame + time) as f64;
                     self.on_off_points.push([x, 0.0]);
                 }
+                Event::JogPID { frame, time, value } => {
+                    let x = (frame + time) as f64;
+                    self.pid_points.push([x, value]);
+                }
+                Event::PlayerPosition {
+                    frame,
+                    time,
+                    position_secs,
+                } => {
+                    let x = (frame + time) as f64;
+                    let accum = position_seconds_to_jogwheel_interval(position_secs);
+                    self.player_position_points.push([x, accum as f64]);
+                    self.player_position_seconds = position_secs;
+                }
             }
             info!("event={event:?}");
         }
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    draw_circle(ui, self.angle, Color32::BLUE);
-                    draw_circle(ui, self.lp_angle, Color32::RED);
-                    if ui.button("reset").clicked() {
-                        self.reset()
-                    }
-                });
+                ui.add_space(CIRCLE_SIZE + ui.spacing().item_spacing.x);
+                ui.set_min_height(300.0);
                 ui.vertical_centered_justified(|ui| {
                     let raw_line = Line::new(self.raw_points.clone()).color(Color32::BLUE);
                     let raw_points =
@@ -125,7 +161,7 @@ impl eframe::App for MyEguiApp {
                             None
                         })
                         .collect();
-                    Plot::new("my_plot").show(ui, |plot_ui| {
+                    Plot::new("interval").show(ui, |plot_ui| {
                         plot_ui.bar_chart(BarChart::new(on_off_bars));
                         plot_ui.line(raw_line);
                         plot_ui.points(raw_points);
@@ -134,12 +170,50 @@ impl eframe::App for MyEguiApp {
                     });
                 });
             });
+            ui.horizontal(|ui| {
+                ui.set_min_height(300.0);
+                ui.vertical(|ui| {
+                    draw_circle(ui, self.angle, Color32::BLUE);
+                    draw_circle(ui, self.lp_angle, Color32::RED);
+                    if ui.button("reset").clicked() {
+                        self.reset()
+                    }
+                    ui.label(format!(
+                        "Elapsed: {:.2}",
+                        self.start_time.elapsed().unwrap().as_secs_f64()
+                    ));
+                });
+                ui.vertical_centered_justified(|ui| {
+                    let accum_line =
+                        Line::new(self.accum_points.clone()).color(Color32::LIGHT_YELLOW);
+                    let accum_points =
+                        Points::new(self.accum_points.clone()).color(Color32::LIGHT_YELLOW);
+                    let player_position_line =
+                        Line::new(self.player_position_points.clone()).color(Color32::LIGHT_GREEN);
+                    let player_position_points = Points::new(self.player_position_points.clone())
+                        .color(Color32::LIGHT_GREEN);
+                    Plot::new("accum").show(ui, |plot_ui| {
+                        plot_ui.line(accum_line);
+                        plot_ui.points(accum_points);
+                        plot_ui.line(player_position_line);
+                        plot_ui.points(player_position_points);
+                    });
+                });
+            });
+            ui.horizontal(|ui| {
+                ui.set_min_height(300.0);
+                ui.vertical(|ui| {
+                    let angle =
+                        position_seconds_to_jogwheel_interval(self.player_position_seconds).neg();
+                    draw_circle(ui, angle, Color32::BLUE);
+                });
+            });
             ctx.request_repaint();
         });
     }
 }
 
-const CIRCLE_SIZE: f32 = 256.0;
+const CIRCLE_SIZE: f32 = 125.0;
 
 pub fn draw_circle(ui: &mut Ui, angle: f32, color: impl Into<Color32>) {
     let size = Vec2::splat(CIRCLE_SIZE);
@@ -177,6 +251,5 @@ pub fn rotate_point(point: Pos2, center: Pos2, angle: f32) -> Pos2 {
     );
 
     // Translate point back
-    let translated_point = translated_point + center.to_vec2();
-    translated_point
+    translated_point + center.to_vec2()
 }
