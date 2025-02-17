@@ -49,6 +49,7 @@ struct MyEguiApp {
 
     player_position_points: Vec<[f64; 2]>,
     player_position_seconds: f64,
+    player_tempo: f64,
 
     start_time: SystemTime,
 }
@@ -73,6 +74,7 @@ impl MyEguiApp {
             player_position_points: vec![],
             lp_filter: LowPass::new(0.8),
             player_position_seconds: 0.,
+            player_tempo: 0.,
             start_time: SystemTime::now(),
         }
     }
@@ -91,6 +93,7 @@ impl MyEguiApp {
 
 impl eframe::App for MyEguiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let start_time = self.start_time;
         while !self.jack_backend.consumer.is_empty() {
             let event = self.jack_backend.consumer.pop().expect("Failed popping");
             match event {
@@ -132,6 +135,9 @@ impl eframe::App for MyEguiApp {
                     let accum = position_seconds_to_jogwheel_interval(position_secs);
                     self.player_position_points.push([x, accum as f64]);
                     self.player_position_seconds = position_secs;
+                }
+                Event::PlayerTempo { frame, time, tempo } => {
+                    self.player_tempo = tempo;
                 }
             }
             info!("event={event:?}");
@@ -175,12 +181,9 @@ impl eframe::App for MyEguiApp {
                 ui.vertical(|ui| {
                     draw_circle(ui, self.angle, Color32::BLUE);
                     draw_circle(ui, self.lp_angle, Color32::RED);
-                    if ui.button("reset").clicked() {
-                        self.reset()
-                    }
                     ui.label(format!(
-                        "Elapsed: {:.2}",
-                        self.start_time.elapsed().unwrap().as_secs_f64()
+                        "Accum: {:.2}",
+                        self.accum_points.last().map(|l| l[1]).unwrap_or(0.0)
                     ));
                 });
                 ui.vertical_centered_justified(|ui| {
@@ -206,6 +209,22 @@ impl eframe::App for MyEguiApp {
                     let angle =
                         position_seconds_to_jogwheel_interval(self.player_position_seconds).neg();
                     draw_circle(ui, angle, Color32::BLUE);
+                    if ui.button("reset").clicked() {
+                        self.reset()
+                    }
+                    // ui.label(format!(
+                    //     "Elapsed: {:.2}",
+                    //     self.start_time.elapsed().unwrap().as_secs_f64()
+                    // ));
+                    ui.label(format!(
+                        "Position (secs): {:.2}",
+                        self.player_position_seconds
+                    ));
+                    ui.label(format!(
+                        "Position (interval): {:.2}",
+                        position_seconds_to_jogwheel_interval(self.player_position_seconds)
+                    ));
+                    ui.label(format!("Tempo: {:.2}", self.player_tempo));
                 });
             });
             ctx.request_repaint();
