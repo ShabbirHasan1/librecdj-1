@@ -45,6 +45,7 @@ struct MyEguiApp {
     accum_points: Vec<[f64; 2]>,
     on_off_points: Vec<[f64; 2]>,
     pid_points: Vec<[f64; 2]>,
+    tempo_points: Vec<[f64; 2]>,
     lp_filter: LowPass,
 
     player_position_points: Vec<[f64; 2]>,
@@ -72,6 +73,7 @@ impl MyEguiApp {
             on_off_points: vec![],
             pid_points: vec![],
             player_position_points: vec![],
+            tempo_points: vec![],
             lp_filter: LowPass::new(0.8),
             player_position_seconds: 0.,
             player_tempo: 0.,
@@ -87,6 +89,7 @@ impl MyEguiApp {
         self.on_off_points.clear();
         self.accum_points.clear();
         self.player_position_points.clear();
+        self.tempo_points.clear();
         self.start_time = SystemTime::now();
     }
 }
@@ -137,15 +140,18 @@ impl eframe::App for MyEguiApp {
                     self.player_position_seconds = position_secs;
                 }
                 Event::PlayerTempo { frame, time, tempo } => {
+                    let x = (frame + time) as f64;
+                    self.tempo_points.push([x, tempo]);
                     self.player_tempo = tempo;
                 }
             }
             info!("event={event:?}");
         }
         egui::CentralPanel::default().show(ctx, |ui| {
+            // Jogwheel interval plots
             ui.horizontal(|ui| {
-                ui.add_space(CIRCLE_SIZE + ui.spacing().item_spacing.x);
                 ui.set_min_height(300.0);
+                ui.add_space(200.0 + ui.spacing().item_spacing.x);
                 ui.vertical_centered_justified(|ui| {
                     let raw_line = Line::new(self.raw_points.clone()).color(Color32::BLUE);
                     let raw_points =
@@ -179,6 +185,7 @@ impl eframe::App for MyEguiApp {
             ui.horizontal(|ui| {
                 ui.set_min_height(300.0);
                 ui.vertical(|ui| {
+                    ui.set_min_width(200.0);
                     draw_circle(ui, self.angle, Color32::BLUE);
                     draw_circle(ui, self.lp_angle, Color32::RED);
                     ui.label(format!(
@@ -206,6 +213,7 @@ impl eframe::App for MyEguiApp {
             ui.horizontal(|ui| {
                 ui.set_min_height(300.0);
                 ui.vertical(|ui| {
+                    ui.set_min_width(200.0);
                     let angle =
                         position_seconds_to_jogwheel_interval(self.player_position_seconds).neg();
                     draw_circle(ui, angle, Color32::BLUE);
@@ -220,11 +228,23 @@ impl eframe::App for MyEguiApp {
                         "Position (secs): {:.2}",
                         self.player_position_seconds
                     ));
-                    ui.label(format!(
-                        "Position (interval): {:.2}",
-                        position_seconds_to_jogwheel_interval(self.player_position_seconds)
-                    ));
+                    let player_interval =
+                        position_seconds_to_jogwheel_interval(self.player_position_seconds);
+                    ui.label(format!("Position (interval): {:.2}", player_interval));
+                    let error = player_interval
+                        - self.accum_points.last().map(|l| l[1]).unwrap_or(0.0) as f32;
+                    ui.label(format!("Error (interval): {:.2}", error));
                     ui.label(format!("Tempo: {:.2}", self.player_tempo));
+                });
+                ui.vertical_centered_justified(|ui| {
+                    let tempo_line =
+                        Line::new(self.tempo_points.clone()).color(Color32::LIGHT_YELLOW);
+                    let tempo_points =
+                        Points::new(self.tempo_points.clone()).color(Color32::LIGHT_YELLOW);
+                    Plot::new("tempo").show(ui, |plot_ui| {
+                        plot_ui.line(tempo_line);
+                        plot_ui.points(tempo_points);
+                    });
                 });
             });
             ctx.request_repaint();
