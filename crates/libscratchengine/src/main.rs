@@ -1,3 +1,4 @@
+#![feature(strict_overflow_ops)]
 mod filter;
 mod jack;
 mod scratch_engine;
@@ -13,7 +14,7 @@ use eframe::egui::{
 };
 use egui_plot::{Bar, BarChart, Line, Plot, Points};
 use filter::LowPass;
-use jack::position_seconds_to_jogwheel_interval;
+use jack::{position_seconds_to_jogwheel_interval, Command};
 use tracing::{debug, info};
 
 fn main() {
@@ -97,52 +98,64 @@ impl MyEguiApp {
 impl eframe::App for MyEguiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let start_time = self.start_time;
-        while !self.jack_backend.consumer.is_empty() {
-            let event = self.jack_backend.consumer.pop().expect("Failed popping");
+        while !self.jack_backend.consumer_event.is_empty() {
+            let event = self
+                .jack_backend
+                .consumer_event
+                .pop()
+                .expect("Failed popping");
             match event {
-                Event::Jog { frame, time, value } => {
+                Event::JogInterval { time, value } => {
                     // self.jogwheel.tick(time, value);
 
                     let angle = 360.0 * (value as f32) / 2048.0;
                     self.angle -= angle;
                     self.accum += value;
                     let value = value as f64;
-                    let x = (frame + time) as f64;
+                    let x = (time) as f64;
                     let lp_value = self.lp_filter.insert(value);
                     let lp_angle = 360.0 * (lp_value as f32) / 2048.0;
                     self.lp_angle -= lp_angle;
                     self.raw_points.push([x, value]);
                     self.lp_points.push([x, lp_value]);
-                    self.accum_points.push([x, self.accum as f64]);
-                    debug!("self.angle={}", self.angle);
-                    debug!("self.accum={}", self.accum);
                 }
-                Event::JogTouch { frame, time } => {
-                    let x = (frame + time) as f64;
+                Event::JogTouch { time } => {
+                    let x = (time) as f64;
                     self.on_off_points.push([x, 64.0]);
                 }
-                Event::JogRelease { frame, time } => {
-                    let x = (frame + time) as f64;
+                Event::JogRelease { time } => {
+                    let x = (time) as f64;
                     self.on_off_points.push([x, 0.0]);
                 }
-                Event::JogPID { frame, time, value } => {
-                    let x = (frame + time) as f64;
+                Event::JogPID { time, value } => {
+                    let x = (time) as f64;
                     self.pid_points.push([x, value]);
                 }
                 Event::PlayerPosition {
-                    frame,
                     time,
                     position_secs,
                 } => {
-                    let x = (frame + time) as f64;
+                    let x = (time) as f64;
                     let accum = position_seconds_to_jogwheel_interval(position_secs);
+                    // println!("accum=({x:?}, {accum:?})");
                     self.player_position_points.push([x, accum as f64]);
                     self.player_position_seconds = position_secs;
                 }
-                Event::PlayerTempo { frame, time, tempo } => {
-                    let x = (frame + time) as f64;
+                Event::PlayerTempo { time, tempo } => {
+                    let x = (time) as f64;
                     self.tempo_points.push([x, tempo]);
+                    // println!("self.tempo_points={:?}", self.tempo_points);
+                    println!("time={time}");
+                    println!(
+                        "max(self.tempo_points[0])={:?}",
+                        self.tempo_points.iter().map(|x| x[0] as i64).max()
+                    );
                     self.player_tempo = tempo;
+                }
+                Event::JogAccum { time, value } => {
+                    let x = time as f64;
+
+                    self.accum_points.push([x, value as f64]);
                 }
             }
             info!("event={event:?}");
@@ -218,14 +231,18 @@ impl eframe::App for MyEguiApp {
                         position_seconds_to_jogwheel_interval(self.player_position_seconds).neg();
                     draw_circle(ui, angle, Color32::BLUE);
                     if ui.button("reset").clicked() {
-                        self.reset()
+                        self.reset();
+                        self.jack_backend
+                            .producer_command
+                            .push(Command::Reset)
+                            .expect("Queue full");
                     }
                     // ui.label(format!(
                     //     "Elapsed: {:.2}",
                     //     self.start_time.elapsed().unwrap().as_secs_f64()
                     // ));
                     ui.label(format!(
-                        "Position (secs): {:.2}",
+                        "Position (secs): {:.4}",
                         self.player_position_seconds
                     ));
                     let player_interval =

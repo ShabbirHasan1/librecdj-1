@@ -16,34 +16,13 @@ struct Midi {
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Event {
-    Jog {
-        frame: u32,
-        time: u32,
-        value: i32,
-    },
-    JogTouch {
-        frame: u32,
-        time: u32,
-    },
-    JogRelease {
-        frame: u32,
-        time: u32,
-    },
-    JogPID {
-        frame: u32,
-        time: u32,
-        value: f64,
-    },
-    PlayerPosition {
-        frame: u32,
-        time: u32,
-        position_secs: f64,
-    },
-    PlayerTempo {
-        frame: u32,
-        time: u32,
-        tempo: f64,
-    },
+    JogInterval { time: u32, value: i32 },
+    JogTouch { time: u32 },
+    JogRelease { time: u32 },
+    JogPID { time: u32, value: f64 },
+    JogAccum { time: u32, value: i64 },
+    PlayerPosition { time: u32, position_secs: f64 },
+    PlayerTempo { time: u32, tempo: f64 },
 }
 impl From<RawMidi<'_>> for Midi {
     fn from(value: RawMidi) -> Self {
@@ -61,10 +40,13 @@ struct JackProcessHandler {
     out_a_l: Port<AudioOut>,
     out_a_r: Port<AudioOut>,
     midi_in: Port<MidiIn>,
-    producer: Producer<Event>,
+    producer_event: Producer<Event>,
+    consumer_command: Consumer<Command>,
     scratch_engine: ScratchEngine,
     jogwheel: Jogwheel,
+    jogwheel_accum: i64,
     player: DummyPlayer,
+    frame_time: u32,
 }
 
 impl JackProcessHandler {
@@ -79,29 +61,33 @@ impl JackProcessHandler {
                 (_status, 0x51, value) if r#type == 0xB => {
                     let value = value as i32 - 64;
                     self.jogwheel.tick(midi.time, value);
-                    self.producer
-                        .push(Event::Jog {
-                            frame,
-                            time: midi.time,
+                    self.producer_event
+                        .push(Event::JogInterval {
+                            time: self.frame_time + midi.time,
                             value,
+                        })
+                        .expect("Failed pushing to gui channel");
+                    self.jogwheel_accum += value as i64;
+                    self.producer_event
+                        .push(Event::JogAccum {
+                            time: self.frame_time + midi.time,
+                            value: self.jogwheel_accum,
                         })
                         .expect("Failed pushing to gui channel");
                 }
                 (_status, 0x51, 64) if r#type == 0x9 => {
                     debug!("jog touch");
-                    self.producer
+                    self.producer_event
                         .push(Event::JogTouch {
-                            frame,
-                            time: midi.time,
+                            time: self.frame_time + midi.time,
                         })
                         .expect("Failed pushing to gui channel");
                 }
                 (_status, 0x51, 0) if r#type == 0x8 => {
                     debug!("jog release");
-                    self.producer
+                    self.producer_event
                         .push(Event::JogRelease {
-                            frame,
-                            time: midi.time,
+                            time: self.frame_time + midi.time,
                         })
                         .expect("Failed pushing to gui channel");
                 }
@@ -116,12 +102,19 @@ impl jack::ProcessHandler for JackProcessHandler {
         //assert_no_alloc::assert_no_alloc(|| {
 
         let sample_rate_out = client.sample_rate();
-        let last_time_frame = ps.last_frame_time();
         let frame_size = ps.n_frames();
-        let frame_time = client.frame_time();
-        // println!("frame_time={frame_time}",);
-        // println!("last_frame_time={}", last_time_frame);
-        // println!("frame_size={}", frame_size);
+
+        while !self.consumer_command.is_empty() {
+            let command = self.consumer_command.pop().expect("Failed popping");
+            match command {
+                Command::Reset => {
+                    self.jogwheel_accum = 0;
+                    self.player = DummyPlayer::new();
+                    self.jogwheel =
+                        Jogwheel::new(INTERVALS_PER_ROUND as usize, ROUNDS_PER_MINUTE as f32)
+                }
+            }
+        }
 
         self.handle_midi(client, ps);
 
@@ -133,17 +126,21 @@ impl jack::ProcessHandler for JackProcessHandler {
         }
         self.player
             .process(frame_size as f64, sample_rate_out as f64);
-        let frame = ps.last_frame_time();
-        self.producer.push(Event::PlayerPosition {
-            frame,
-            time: frame_size,
+
+        self.producer_event.push(Event::PlayerPosition {
+            time: self.frame_time + frame_size,
             position_secs: self.player.position_seconds,
         });
-        self.producer.push(Event::PlayerTempo {
-            frame,
-            time: frame_size,
+        self.producer_event.push(Event::PlayerTempo {
+            time: self.frame_time + frame_size,
             tempo: self.player.tempo,
         });
+        self.producer_event.push(Event::JogAccum {
+            time: self.frame_time + frame_size,
+            value: self.jogwheel_accum,
+        });
+
+        self.frame_time += frame_size;
 
         jack::Control::Continue
     }
@@ -154,16 +151,22 @@ impl jack::ProcessHandler for JackProcessHandler {
     }
 }
 
+pub enum Command {
+    Reset,
+}
+
 /// JackBackend initializes a new JACK client, creates and connects its ports,
 /// and tells JACK to start processing.
 pub struct JackBackend {
     _async_client: jack::AsyncClient<(), JackProcessHandler>,
-    pub consumer: Consumer<Event>,
+    pub consumer_event: Consumer<Event>,
+    pub producer_command: Producer<Command>,
 }
 
 impl JackBackend {
     pub fn new() -> JackBackend {
-        let (producer, consumer) = rtrb::RingBuffer::new(1024);
+        let (producer_event, consumer_event) = rtrb::RingBuffer::new(1024);
+        let (producer_command, consumer_command) = rtrb::RingBuffer::new(1024);
         let (jack_client, _status) =
             jack::Client::new("scratchengine", jack::ClientOptions::NO_START_SERVER).unwrap();
 
@@ -190,10 +193,13 @@ impl JackBackend {
             out_a_l,
             out_a_r,
             midi_in,
-            producer,
+            producer_event,
             scratch_engine: ScratchEngine::new(0.8, jack_client.sample_rate()),
             jogwheel: Jogwheel::new(INTERVALS_PER_ROUND as usize, ROUNDS_PER_MINUTE as f32),
             player: DummyPlayer::new(),
+            frame_time: 0,
+            jogwheel_accum: 0,
+            consumer_command,
         };
 
         let async_client = jack_client.activate_async((), process_handler).unwrap();
@@ -201,7 +207,8 @@ impl JackBackend {
 
         JackBackend {
             _async_client: async_client,
-            consumer,
+            consumer_event,
+            producer_command,
         }
     }
 }
@@ -238,10 +245,10 @@ impl DummyPlayer {
 
         self.position_seconds += absolute_progress_seconds;
         if relative_progress_samples > 0. {
-            println!("relative_progress_sampless={}", relative_progress_samples);
-            println!("position_seconds={}", self.position_seconds);
-            println!("tempo={}", self.tempo);
-            println!("position_angle={}", self.jogwheel_angle());
+            // println!("relative_progress_sampless={}", relative_progress_samples);
+            // println!("position_seconds={}", self.position_seconds);
+            // println!("tempo={}", self.tempo);
+            // println!("position_angle={}", self.jogwheel_angle());
         }
     }
 
@@ -331,7 +338,7 @@ pub fn position_seconds_to_jogwheel_interval(position_seconds: f64) -> f32 {
     let position_rounds = (position_seconds * ROUNDS_PER_SECOND) as f32;
     let position_interval = position_rounds * INTERVALS_PER_ROUND as f32;
 
-    println!("position_angle={position_interval}");
+    // println!("position_angle={position_interval}");
     position_interval
 }
 
