@@ -1,9 +1,8 @@
-use eframe::egui::style::Interaction;
-use jack::{jack_sys::jackctl_parameter_get_long_description, AudioOut, MidiIn, Port, RawMidi};
+use jack::{AudioOut, MidiIn, Port, RawMidi};
 use rtrb::{Consumer, Producer};
 use tracing::{debug, info};
 
-use crate::{scratch_engine::ScratchEngine, LowPass};
+use crate::jogwheel::Jogwheel;
 
 pub const INTERVALS_PER_ROUND: f64 = 2048.0;
 pub const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
@@ -42,7 +41,6 @@ struct JackProcessHandler {
     midi_in: Port<MidiIn>,
     producer_event: Producer<Event>,
     consumer_command: Consumer<Command>,
-    scratch_engine: ScratchEngine,
     jogwheel: Jogwheel,
     jogwheel_accum: i64,
     player: DummyPlayer,
@@ -194,7 +192,6 @@ impl JackBackend {
             out_a_r,
             midi_in,
             producer_event,
-            scratch_engine: ScratchEngine::new(0.8, jack_client.sample_rate()),
             jogwheel: Jogwheel::new(INTERVALS_PER_ROUND as usize, ROUNDS_PER_MINUTE as f32),
             player: DummyPlayer::new(),
             frame_time: 0,
@@ -251,97 +248,33 @@ impl DummyPlayer {
             // println!("position_angle={}", self.jogwheel_angle());
         }
     }
-
-    pub fn accum(&self) -> f32 {
-        0.0
-    }
-
-    pub fn jogwheel_angle(&self) -> f32 {
-        position_seconds_to_jogwheel_interval(self.position_seconds)
-    }
 }
 
-pub struct Jogwheel {
-    rpm: f32,
-    intervals_per_round: usize,
-
-    filter: LowPass,
-
-    received_tick: bool,
-    is_scratching: bool,
-    last_tempo: f32,
-
-    interval_collector: f64,
+pub fn position_seconds_to_position_rounds(position_seconds: f64) -> f64 {
+    position_seconds * rounds_per_second()
 }
 
-impl Jogwheel {
-    pub fn new(intervals_per_round: usize, rpm: f32) -> Self {
-        Self {
-            intervals_per_round,
-            rpm,
-
-            filter: LowPass::new(0.8),
-
-            received_tick: false,
-            is_scratching: false,
-            last_tempo: 0.0,
-            interval_collector: 0.0,
-        }
-    }
-
-    pub fn set_scratching(&mut self, is_scratching: bool) {
-        self.is_scratching = is_scratching;
-        self.received_tick = true;
-    }
-
-    pub fn scratching(&self) -> bool {
-        self.is_scratching
-    }
-
-    pub fn tick(&mut self, _time: u32, interval: i32) {
-        self.interval_collector += self.filter.insert(interval as f64);
-        self.received_tick = true;
-    }
-
-    /// Return the relative tempo change
-    pub fn process(&mut self, sample_rate: f64, frame_size: usize) -> Option<f32> {
-        if self.received_tick {
-            self.received_tick = false;
-
-            let intervals_per_second_for_tempo_one =
-                (self.intervals_per_round as f32 * self.rpm as f32) / 60.;
-            let frame_size_seconds = frame_size as f64 / sample_rate;
-
-            // // let tempo = self.interval_collector as f32
-            //     * (intervals_per_second_for_tempo_one * frame_size_seconds as f32);
-            let tempo = (self.interval_collector / frame_size_seconds) as f32
-                * (1. / intervals_per_second_for_tempo_one);
-
-            self.last_tempo = tempo;
-            self.interval_collector = 0.;
-
-            Some(tempo)
-        } else if self.last_tempo != 0.0 {
-            let tempo = 0.0;
-
-            self.last_tempo = tempo;
-            self.interval_collector = 0.;
-            Some(tempo)
-        } else {
-            None
-        }
-    }
+pub fn position_seconds_to_jogwheel_interval(position_seconds: f64) -> f64 {
+    let position_rounds = position_seconds_to_position_rounds(position_seconds);
+    position_rounds * INTERVALS_PER_ROUND
 }
 
-pub fn position_seconds_to_jogwheel_interval(position_seconds: f64) -> f32 {
-    let ROUNDS_PER_SECOND: f64 = ROUNDS_PER_MINUTE / 60.0;
-    let position_rounds = (position_seconds * ROUNDS_PER_SECOND) as f32;
-    let position_interval = position_rounds * INTERVALS_PER_ROUND as f32;
-
-    // println!("position_angle={position_interval}");
-    position_interval
+pub fn position_seconds_to_jogwheel_angle(position_seconds: f64) -> f64 {
+    position_seconds_to_jogwheel_interval(position_seconds) / INTERVALS_PER_ROUND * 360.0
 }
 
-pub fn position_seconds_to_jogwheel_angle(position_seconds: f64) -> f32 {
-    position_seconds_to_jogwheel_interval(position_seconds) / INTERVALS_PER_ROUND as f32 * 360.0
+pub fn position_interval_to_jogwheel_angle(position_interval: f64) -> f64 {
+    (position_interval / INTERVALS_PER_ROUND)
+}
+
+pub fn position_interval_to_rounds(position_interval: f64) -> f64 {
+    (position_interval / INTERVALS_PER_ROUND)
+}
+
+pub fn rounds_per_second() -> f64 {
+    ROUNDS_PER_MINUTE / 60.0
+}
+
+pub fn position_interval_to_position_seconds(position_interval: f64) -> f64 {
+    position_interval_to_rounds(position_interval) / rounds_per_second()
 }
