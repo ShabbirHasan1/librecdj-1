@@ -34,8 +34,6 @@ pub struct Jogwheel {
     is_scratching: bool,
     last_tempo: f32,
 
-    
-
     interval_collector: f64,
 }
 
@@ -47,7 +45,7 @@ impl Jogwheel {
         Self {
             intervals_per_rev,
             rpm,
-            filter: LowPass::new(0.2),
+            filter: LowPass::new(0.1),
 
             dx,
 
@@ -56,7 +54,6 @@ impl Jogwheel {
             is_scratching: false,
             last_tempo: 0.0,
             interval_collector: 0.0,
-
         }
     }
 

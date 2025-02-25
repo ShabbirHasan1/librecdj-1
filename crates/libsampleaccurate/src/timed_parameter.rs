@@ -3,7 +3,7 @@ use std::{
     ops::{Range, RangeInclusive},
 };
 
-use crate::RelativeSampleTime;
+use crate::units::RelativeSampleTime;
 
 #[derive(Debug, PartialEq, Clone, Default)]
 pub struct SpanEnd {
@@ -21,18 +21,18 @@ pub enum ValueAt<T> {
 }
 
 #[derive(Debug, PartialEq, Clone, Default)]
-pub struct AutomationParameter<T, const SIZE: usize> {
+pub struct TimedParameter<T, const SIZE: usize> {
     pub queue: VecDeque<(RelativeSampleTime, T)>,
 }
 
-pub trait AutomationParameterQueueTrait<T> {
+pub trait TimedParameterQueueTrait<T> {
     fn queue(&self) -> &VecDeque<(RelativeSampleTime, T)>;
     fn queue_mut(&mut self) -> &mut VecDeque<(RelativeSampleTime, T)>;
 }
 
-pub trait AutomationParameterTrait<T: Copy + Clone>
+pub trait TimedParameterTrait<T: Copy + Clone>
 where
-    Self: AutomationParameterQueueTrait<T>,
+    Self: TimedParameterQueueTrait<T>,
 {
     fn find_closest_point<IntoTime: Into<RelativeSampleTime>>(
         &self,
@@ -43,6 +43,7 @@ where
     }
 
     fn value_at<IntoTime: Into<RelativeSampleTime> + Copy>(&mut self, time: IntoTime) -> T {
+        #[allow(clippy::expect_used)]
         self.value_at_option(time).expect("Is queue empty?")
     }
 
@@ -138,7 +139,7 @@ where
     }
 }
 
-impl<T, const SIZE: usize> AutomationParameter<T, SIZE> {
+impl<T, const SIZE: usize> TimedParameter<T, SIZE> {
     pub fn new(init: T) -> Self {
         let mut result = Self::new_empty();
         result.insert_point(0, init);
@@ -180,13 +181,13 @@ impl<T, const SIZE: usize> AutomationParameter<T, SIZE> {
     }
 }
 
-impl<const SIZE: usize> AutomationParameterTrait<f32> for AutomationParameter<f32, SIZE> {
+impl<const SIZE: usize> TimedParameterTrait<f32> for TimedParameter<f32, SIZE> {
     fn interpolate(a: f32, b: f32, ratio: f32) -> f32 {
         linear_interpolation(a, b, ratio)
     }
 }
 
-impl<T, const SIZE: usize> AutomationParameterQueueTrait<T> for AutomationParameter<T, SIZE> {
+impl<T, const SIZE: usize> TimedParameterQueueTrait<T> for TimedParameter<T, SIZE> {
     fn queue(&self) -> &VecDeque<(RelativeSampleTime, T)> {
         &self.queue
     }
@@ -195,14 +196,13 @@ impl<T, const SIZE: usize> AutomationParameterQueueTrait<T> for AutomationParame
     }
 }
 
-impl<T, Number, const SIZE: usize> From<&[(Number, T); SIZE]> for AutomationParameter<T, SIZE>
+impl<T, Number, const SIZE: usize> From<&[(Number, T); SIZE]> for TimedParameter<T, SIZE>
 where
     T: Copy + Clone,
     Number: num_traits::PrimInt + Into<RelativeSampleTime>,
 {
     fn from(value: &[(Number, T); SIZE]) -> Self {
-        let mut automation_parameter: AutomationParameter<T, SIZE> =
-            AutomationParameter::new_empty();
+        let mut automation_parameter: TimedParameter<T, SIZE> = TimedParameter::new_empty();
         value
             .iter()
             .for_each(|v| automation_parameter.insert_point(v.0, v.1));
@@ -220,15 +220,15 @@ mod tests {
     use test_log::test;
 
     use crate::{
-        parameter::{linear_interpolation, AutomationParameterTrait},
-        sample_accurate::SampleAccurateTrait,
+        sample_accurate::{SampleAccurateIterator, SampleAccurateTrait},
+        timed_parameter::{linear_interpolation, TimedParameterTrait},
     };
 
-    use super::AutomationParameter;
+    use super::TimedParameter;
 
     #[test]
-    pub fn check_automation_parameter() {
-        let mut p = AutomationParameter::<f32, 8>::new(0.0);
+    pub fn check_timed_parameter() {
+        let mut p = TimedParameter::<f32, 8>::new(0.0);
 
         p.insert_line(0..12, 0.0..=1.0);
         p.insert_line(12..24, 1.0..=0.0);
@@ -242,12 +242,122 @@ mod tests {
         assert_eq!(p.value_at(24), 0.0);
         assert_eq!(p.value_at(23), linear_interpolation(1.0, 0.0, 11.0 / 12.0));
     }
+
     #[test]
-    pub fn check_automation_parameter_bug_no1() {
-        let mut p = AutomationParameter::<_, 8>::new(0.0);
+    pub fn check_timed_parameter_bug_no1() {
+        let mut p = TimedParameter::<_, 8>::new(0.0);
         p.insert_point(23, 1.0);
         p.advance_until(100);
         assert_eq!(p.value_at(0), 1.0);
         assert_eq!(p.value_at(200), 1.0);
+    }
+    #[test]
+    fn check_sample_accurate_timed_parameter() {
+        // Case 1
+        let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
+        parameter_a.insert_point(1, 0.0);
+        parameter_a.insert_point(4, 42.0);
+
+        assert_eq!(parameter_a.front_time(), Some(1.into()));
+        parameter_a.advance_until(4);
+        assert_eq!(parameter_a.queue, vec![(0.into(), 42.0)]);
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 2
+        let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
+        parameter_a.insert_point(1, 0.0);
+        parameter_a.insert_point(4, 42.0);
+
+        assert_eq!(parameter_a.front_time(), Some(1.into()));
+        parameter_a.advance_until(1);
+        assert_eq!(parameter_a.queue, vec![(0.into(), 0.0), (3.into(), 42.0)]);
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 3
+        let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
+        parameter_a.insert_point(0, 42.0);
+
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+        parameter_a.advance_until(100);
+        assert_eq!(parameter_a.queue, vec![(0.into(), 42.0)]);
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 4
+        let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
+        parameter_a.insert_point(0, 42.0);
+        parameter_a.insert_point(1, 44.0);
+        parameter_a.insert_point(12, 300.0);
+        parameter_a.insert_point(100, 12.0);
+
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+        parameter_a.advance_until(102);
+        assert_eq!(parameter_a.queue, vec![(0.into(), 12.0)]);
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 5
+        let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
+        parameter_a.insert_point(0, 42.0);
+        parameter_a.insert_point(1, 44.0);
+        parameter_a.insert_point(12, 300.0);
+        parameter_a.insert_point(100, 12.0);
+
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+        parameter_a.advance_until(1);
+        assert_eq!(
+            parameter_a.queue,
+            vec![(0.into(), 44.0), (11.into(), 300.0), (99.into(), 12.0)]
+        );
+        parameter_a.advance_until(1);
+        assert_eq!(
+            parameter_a.queue,
+            vec![
+                (0.into(), linear_interpolation(44.0, 300.0, 1.0 / 11.0)),
+                (10.into(), 300.0),
+                (98.into(), 12.0)
+            ]
+        );
+        assert_eq!(parameter_a.front_time(), Some(0.into()));
+
+        // Case 6
+        let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
+        parameter_a.insert_line(0..1440, 0.0..=1.0);
+        assert_eq!(parameter_a.value_at_option(0), Some(0.0));
+
+        assert_eq!(parameter_a.next_time_after(0), Some(1440.into()));
+        parameter_a.advance_until(1024);
+        assert_eq!(
+            parameter_a.value_at_option(0),
+            Some(linear_interpolation(0.0, 1.0, 1024.0 / 1440.0))
+        );
+
+        assert_eq!(parameter_a.next_time_after(0), Some(416.into()));
+        parameter_a.advance_until(416);
+        assert_eq!(parameter_a.value_at_option(0), Some(1.0));
+        assert_eq!(parameter_a.queue, vec![(0.into(), 1.0)]);
+    }
+
+    #[test]
+    fn check_sample_accurate_next_time_after_timed_parameter() {
+        let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
+        parameter_a.insert_point(1, 0.0);
+        parameter_a.insert_point(4, 42.0);
+
+        assert_eq!(parameter_a.next_time_after(0), Some(1.into()));
+        assert_eq!(parameter_a.next_time_after(1), Some(4.into()));
+        assert_eq!(parameter_a.next_time_after(4), None);
+        assert_eq!(parameter_a.next_time_after(12), None);
+    }
+
+    #[test]
+    fn check_sample_accurate_iterator_timed_parameter() {
+        let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
+        parameter_a.insert_point(1, 0.0);
+        parameter_a.insert_point(4, 42.0);
+
+        assert_eq!(
+            SampleAccurateIterator::new(12.into())
+                .collect(|time| parameter_a.next_time_after(time)),
+            vec![0.into()..1.into(), 1.into()..4.into(), 4.into()..12.into()]
+        );
     }
 }

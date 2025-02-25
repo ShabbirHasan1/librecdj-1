@@ -6,17 +6,17 @@ use tracing::{span, Level};
 use crate::{
     command::{Direction, Position, TempoKind},
     command_queue::{CommandQueue, CommandQueueTrait},
-    parameter::{AutomationParameter, AutomationParameterTrait},
     queue::Queue,
     ramping::ramp,
     resampler::{Resampler, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
-    sample_accurate::{SampleAccurateIterator, SampleAccurateTrait},
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
     BeatSizeKind, Conditional, CueKind, JogwheelState, LoopKind, LoopSize, NudgeKind, Nudging,
     PlayerCommand, PlayerEvent, PlayerStateMetadata, RelativeSampleTime, ResizeKind, Unit,
 };
+use libsampleaccurate::sample_accurate::{SampleAccurateIterator, SampleAccurateTrait};
+use libsampleaccurate::timed_parameter::{TimedParameter, TimedParameterTrait};
 
 const RAMP_TIME_MS: f32 = 25.0;
 
@@ -31,17 +31,17 @@ pub enum PlayerError {
 }
 
 #[derive(Debug, Clone)]
-pub struct PlayerAutomationParameters {
-    gain: AutomationParameter<f32, 8>,
-    jogwheel_tempo: AutomationParameter<f32, 8>,
-    tempo: AutomationParameter<f32, 8>,
+pub struct PlayerTimedParameters {
+    gain: TimedParameter<f32, 8>,
+    jogwheel_tempo: TimedParameter<f32, 8>,
+    tempo: TimedParameter<f32, 8>,
 }
 
 pub struct Player {
     pub state: PlayerState,
     pub sample_loader: SampleLoader,
     pub resampler: Resampler,
-    pub automation_parameters: PlayerAutomationParameters,
+    pub timed_parameters: PlayerTimedParameters,
 
     /// Some temporary buffers that we need for resampling & looping
     temp_buffer_a_left: Vec<f32>,
@@ -115,10 +115,10 @@ impl Player {
 
             events: Queue::new(),
             command_queue: VecDeque::with_capacity(32),
-            automation_parameters: PlayerAutomationParameters {
-                gain: AutomationParameter::new(0.0),
-                jogwheel_tempo: AutomationParameter::new(1.0),
-                tempo: AutomationParameter::new(1.0),
+            timed_parameters: PlayerTimedParameters {
+                gain: TimedParameter::new(0.0),
+                jogwheel_tempo: TimedParameter::new(1.0),
+                tempo: TimedParameter::new(1.0),
             },
             sample_since_start: 0,
         }
@@ -183,16 +183,16 @@ impl Player {
             debug!("command_queue={:#?}", self.command_queue);
         }
 
-        if self.automation_parameters.gain.queue.len() > 1 {
-            debug!("gain={:#?}", self.automation_parameters.gain.queue);
+        if self.timed_parameters.gain.queue.len() > 1 {
+            debug!("gain={:#?}", self.timed_parameters.gain.queue);
         }
 
         macro_rules! sample_accurate_zip {
             () => {
-                self.automation_parameters
+                self.timed_parameters
                     .jogwheel_tempo
-                    .zip(&mut self.automation_parameters.tempo)
-                    .zip(&mut self.automation_parameters.gain)
+                    .zip(&mut self.timed_parameters.tempo)
+                    .zip(&mut self.timed_parameters.gain)
                     .zip(&mut self.command_queue)
             };
         }
@@ -278,10 +278,10 @@ impl Player {
         // We recalculate it but if it's the same the resampler
         // doesn't waste time
         let jogwheel_tempo = self
-            .automation_parameters
+            .timed_parameters
             .jogwheel_tempo
             .value_at(self.slice_end);
-        let pitch_tempo = self.automation_parameters.tempo.value_at(self.slice_end);
+        let pitch_tempo = self.timed_parameters.tempo.value_at(self.slice_end);
 
         let tempo = pitch_tempo + jogwheel_tempo;
 
@@ -482,15 +482,15 @@ impl Player {
             }
         }
 
-        let gain_start = self.automation_parameters.gain.value_at(self.slice_start);
-        let gain_end = self.automation_parameters.gain.value_at(self.slice_end);
+        let gain_start = self.timed_parameters.gain.value_at(self.slice_start);
+        let gain_end = self.timed_parameters.gain.value_at(self.slice_end);
         println!(
             "ramping {gain_start}..={gain_end} slice_start={} slice_end={}",
             self.slice_start, self.slice_end
         );
         println!(
-            "automation_parameters.gain={:#?}",
-            self.automation_parameters.gain.queue
+            "timed_parameters.gain={:#?}",
+            self.timed_parameters.gain.queue
         );
         ramp(gain_start, gain_end, buffer_slice_left);
         ramp(gain_start, gain_end, buffer_slice_right);
@@ -603,7 +603,7 @@ impl Player {
                     TempoKind::Relative(tempo_relative) => self.state.tempo + tempo_relative,
                     TempoKind::Percent(tempo_percent) => self.state.tempo * (1.0 + tempo_percent),
                 };
-                self.automation_parameters
+                self.timed_parameters
                     .tempo
                     .insert_point(self.slice_end, tempo);
             }
@@ -722,7 +722,7 @@ impl Player {
                         // Calculate tempo
                         1.0 - tempo_paused
                     };
-                    self.automation_parameters
+                    self.timed_parameters
                         .jogwheel_tempo
                         .insert_point(self.slice_end, tempo);
                 }
@@ -742,7 +742,7 @@ impl Player {
                                 ],
                             );
                         }
-                        self.automation_parameters
+                        self.timed_parameters
                             .jogwheel_tempo
                             .insert_point(self.slice_end, 1.0);
                     }
@@ -878,7 +878,7 @@ impl Player {
                         let insert_time = self.slice_start.0 + jogwheel.interval_length_samples;
                         let jogwheel_tempo = jogwheel.interval.abs() as f32 * 128.0;
                         // println!("set_absolute_jog_tempo jogwheel_tempo={jogwheel_tempo} insert_time={insert_time}");
-                        self.automation_parameters
+                        self.timed_parameters
                             .jogwheel_tempo
                             .insert_point(insert_time, jogwheel_tempo);
                     };
@@ -891,7 +891,7 @@ impl Player {
                         let insert_time = self.slice_start.0 + jogwheel.interval_length_samples;
                         let jogwheel_tempo = jogwheel.interval as f32 * 16.0;
                         // println!("set_relative_jog_tempo jogwheel_tempo={jogwheel_tempo} insert_time={insert_time}");
-                        self.automation_parameters
+                        self.timed_parameters
                             .jogwheel_tempo
                             .insert_point(insert_time, jogwheel_tempo);
                     };
@@ -1100,7 +1100,7 @@ impl Player {
             PlayerCommand::SetLoopState(loop_state) => self.state.looping = loop_state,
             PlayerCommand::SetIsNudging(is_nudging) => self.is_nudging = is_nudging,
             PlayerCommand::SetTempo(tempo) => self
-                .automation_parameters
+                .timed_parameters
                 .tempo
                 .insert_point(self.slice_end, tempo),
             PlayerCommand::SetReverse(reverse) => self.state.reverse = reverse,
@@ -1155,14 +1155,14 @@ impl Player {
 
     pub fn ramp_up(&mut self) -> Range<RelativeSampleTime> {
         let span = self.slice_start..self.slice_start + self.ramp_time_samples();
-        self.automation_parameters
+        self.timed_parameters
             .gain
             .insert_line(span.clone(), 0.0..=1.0);
         span
     }
     pub fn ramp_down(&mut self) -> Range<RelativeSampleTime> {
         let span = self.slice_start..self.slice_start + self.ramp_time_samples();
-        self.automation_parameters
+        self.timed_parameters
             .gain
             .insert_line(span.clone(), 1.0..=0.0);
         span

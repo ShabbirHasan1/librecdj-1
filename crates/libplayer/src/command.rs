@@ -2,8 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     command_queue::CommandQueueTrait, sample_loader::Samples, state::PlayerStateMetadata,
-    LoopState, Player, RelativeSampleTime,
+    LoopState, Player,
 };
+
+use libsampleaccurate::units::RelativeSampleTime;
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct Nudging {

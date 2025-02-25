@@ -1,0 +1,19 @@
+[package]
+name = "libsampleaccurate"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = []
+log = []
+
+[lints.clippy]
+expect_used = "deny"
+panic = "deny"
+unwrap = "deny"
+
+[dependencies]
+tracing.workspace = true
+num-traits.workspace = true
+test-log.workspace = true
+pretty_assertions.workspace = true

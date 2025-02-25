@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, ops::Range};
 
-use crate::RelativeSampleTime;
+use libsampleaccurate::units::RelativeSampleTime;
 
 pub type CommandQueue<T> = VecDeque<(RelativeSampleTime, T)>;
 
