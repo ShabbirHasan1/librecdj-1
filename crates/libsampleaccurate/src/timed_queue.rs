@@ -76,7 +76,7 @@ where
     Self: std::fmt::Debug,
 {
     fn front_time(&self) -> Option<RelativeSampleTime> {
-        self.front().map(|(time, _)| time.to_owned().into())
+        self.front().map(|(time, _)| time.to_owned())
     }
 
     fn next_time_after<IntoRelativeSampleTime: Into<RelativeSampleTime> + Copy>(
@@ -88,7 +88,7 @@ where
         };
         let time: RelativeSampleTime = time.into();
         match find_closest_point(time + 1.into()) {
-            Ok(pos) | Err(pos) => self.get(pos).map(|x| x.0.into()),
+            Ok(pos) | Err(pos) => self.get(pos).map(|x| x.0),
         }
     }
 

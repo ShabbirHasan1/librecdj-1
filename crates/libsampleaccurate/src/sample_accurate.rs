@@ -145,6 +145,23 @@ impl SampleAccurateIterator {
         Some(self.start..self.end)
     }
 
+    pub fn next2<T>(&mut self, value: &T) -> Option<Range<RelativeSampleTime>>
+    where
+        T: SampleAccurateTrait,
+    {
+        if self.end >= self.until {
+            return None;
+        }
+
+        let next_end = value
+            .next_time_after(self.end)
+            .unwrap_or(self.until)
+            .min(self.until);
+
+        self.start = self.end;
+        self.end = next_end;
+        Some(self.start..self.end)
+    }
     pub fn update<CB>(&mut self, mut cb: CB) -> Option<Range<RelativeSampleTime>>
     where
         CB: FnMut(RelativeSampleTime) -> Option<RelativeSampleTime>,
