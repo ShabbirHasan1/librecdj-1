@@ -95,7 +95,7 @@ impl Resampler {
     /// rate to the one of the input sample rate. This ratio can be set with this
     /// method. tempo=1.0 means normal playback, 0.5 half as fast, 2.0 twice as fast.
     /// TODO: Is the ratio explanation correct?
-    pub fn set_tempo(&mut self, tempo: f64, ramp: bool) -> ResamplerResult<()> {
+    pub fn set_tempo(&mut self, tempo: f64, ramp: bool) -> ResamplerResult<f64> {
         let ratio =
             Self::calculate_resample_ratio(self.sample_rate_in, self.sample_rate_out, tempo);
         self.rubato.set_resample_ratio(ratio, ramp)?;

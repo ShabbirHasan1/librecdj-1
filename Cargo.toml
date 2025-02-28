@@ -11,7 +11,7 @@ members = [
 	"crates/libbackend",
 	"crates/libscratchengine",
 	"crates/gui",
-  "crates/libsampleaccurate"
+  "crates/libsampleaccurate",
 ]
 
 [profile.dev]
@@ -47,6 +47,7 @@ libwaveform.path="crates/libwaveform"
 libmetadata.path="crates/libmetadata"
 libbackend.path="crates/libbackend"
 libsampleaccurate.path="crates/libsampleaccurate"
+libjogwheel.path="crates/libjogwheel"
 libkeynotation = "0.1"
 
 # Number utilities

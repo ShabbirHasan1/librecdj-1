@@ -22,6 +22,11 @@ impl From<usize> for RelativeSampleTime {
         Self(value)
     }
 }
+impl From<u32> for RelativeSampleTime {
+    fn from(value: u32) -> Self {
+        Self(value as usize)
+    }
+}
 
 impl From<i32> for RelativeSampleTime {
     fn from(value: i32) -> Self {
@@ -41,6 +46,23 @@ impl Into<usize> for RelativeSampleTime {
     }
 }
 
+impl Into<i32> for RelativeSampleTime {
+    fn into(self) -> i32 {
+        self.0 as i32
+    }
+}
+impl Into<u32> for RelativeSampleTime {
+    fn into(self) -> u32 {
+        self.0 as u32
+    }
+}
+
+impl Into<i64> for RelativeSampleTime {
+    fn into(self) -> i64 {
+        self.0 as i64
+    }
+}
+
 impl PartialOrd for RelativeSampleTime {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         PartialOrd::partial_cmp(&self.0, &other.0)
@@ -50,6 +72,7 @@ impl std::ops::Sub for RelativeSampleTime {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self::Output {
+        #![allow(clippy::panic)]
         if rhs.0 > self.0 {
             panic!(
                 "Tried to subtract with overflow!! rhs={} self={}",

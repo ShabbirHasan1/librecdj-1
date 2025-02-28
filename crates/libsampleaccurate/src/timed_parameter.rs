@@ -137,6 +137,14 @@ where
         self.insert_point(time.start, value.start().to_owned());
         self.insert_point(time.end, value.end().to_owned());
     }
+
+    fn last_point(&self) -> &(RelativeSampleTime, T) {
+        #[allow(clippy::expect_used)]
+        self.queue()
+            .iter()
+            .last()
+            .expect("Queue should not be empty")
+    }
 }
 
 impl<T, const SIZE: usize> TimedParameter<T, SIZE> {
@@ -184,6 +192,12 @@ impl<T, const SIZE: usize> TimedParameter<T, SIZE> {
 impl<const SIZE: usize> TimedParameterTrait<f32> for TimedParameter<f32, SIZE> {
     fn interpolate(a: f32, b: f32, ratio: f32) -> f32 {
         linear_interpolation(a, b, ratio)
+    }
+}
+
+impl<const SIZE: usize> TimedParameterTrait<i32> for TimedParameter<i32, SIZE> {
+    fn interpolate(a: i32, b: i32, ratio: f32) -> i32 {
+        linear_interpolation(a as f32, b as f32, ratio) as i32
     }
 }
 
