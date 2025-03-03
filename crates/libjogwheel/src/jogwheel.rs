@@ -84,15 +84,12 @@ impl Jogwheel {
     pub fn scratching(&self) -> bool {
         self.is_scratching
     }
-
-    /// Insert a filtered interval value
     pub fn interval(&mut self, time: u32, interval: i32) {
-        println!("interval time={time} interval={interval}");
-        let interval = self.filter.insert(interval as f64) as i32;
+        // let interval = self.filter.insert(interval as f64) as i32;
         self.interval_unfiltered(time, interval);
     }
 
-    /// Insert an unfiltered interval value
+    /// Insert an interval value
     pub fn interval_unfiltered(&mut self, time: u32, interval: i32) {
         let last_interval = self.timed_tempo.last_point().to_owned();
         if time < last_interval.0.into() {
@@ -102,15 +99,15 @@ impl Jogwheel {
 
         match self.state {
             JogwheelState::Stopped => {
-                println!(
-                    "max_time_between_intervals_as_samples={} sample_rate={}",
-                    self.max_time_between_intervals_as_samples() as f32,
-                    self.sample_rate() as f32
-                );
+                // println!(
+                //     "max_time_between_intervals_as_samples={} sample_rate={}",
+                //     self.max_time_between_intervals_as_samples() as f32,
+                //     self.sample_rate() as f32
+                // );
 
                 let frame_size_seconds =
                     self.max_time_between_intervals_as_samples() as f32 / self.sample_rate() as f32;
-                println!("frame_size_seconds={frame_size_seconds}");
+                // println!("frame_size_seconds={frame_size_seconds}");
                 let tempo = self.calculate_tempo(interval, frame_size_seconds);
                 println!("stopped tempo={tempo}");
 
@@ -123,12 +120,12 @@ impl Jogwheel {
                 }
             }
             JogwheelState::Rotating { last_interval } => {
-                let samples_between_intervals: u32 = (time as i64 - last_interval).abs() as u32;
+                let samples_between_intervals: u32 =
+                    (time as i64 - last_interval).unsigned_abs() as u32;
 
-                println!("rotationg check samples_between_intervals={samples_between_intervals} time={time} last_interval={last_interval}");
-                if self.check(samples_between_intervals).is_err() {
-                    return;
-                }
+                // println!("rotationg check samples_between_intervals={samples_between_intervals} time={time} last_interval={last_interval}");
+                // TODO: We had a return here in case of check erroring, why?
+                self.check(samples_between_intervals).ok();
 
                 let seconds_between_intervals =
                     samples_between_intervals as f32 / self.sample_rate() as f32;
@@ -154,10 +151,11 @@ impl Jogwheel {
 
             if seconds_between > MAX_TIME_BETWEEN_JOGWHEEL_INTERVALS_SECONDS {
                 println!("to be stopped tempo=0.0");
-                println!(
-                    "time={time} max_time_between_intervals_as_samples={}",
-                    self.max_time_between_intervals_as_samples()
-                );
+                // println!(
+                //     "time={time} max_time_between_intervals_as_samples={}",
+                //     self.max_time_between_intervals_as_samples()
+                // );
+                self.filter.insert(0.0);
                 self.timed_tempo
                     .insert_point(time + self.max_time_between_intervals_as_samples(), 0.0);
                 self.state = JogwheelState::Stopped;
@@ -182,7 +180,7 @@ impl Jogwheel {
             "calcualte tempo interval={interval} chunk_seconds={chunk_seconds} intervals_per_second_for_tempo_one={}",
             self.intervals_per_second_for_tempo_one()
         );
-        interval as f32 / chunk_seconds * (1. / self.intervals_per_second_for_tempo_one())
+        (interval as f32 / chunk_seconds) * (1. / self.intervals_per_second_for_tempo_one())
     }
 }
 
@@ -202,9 +200,26 @@ impl SampleAccurateTrait for Jogwheel {
         &mut self,
         advance_until: IntoRelativeSampleTime,
     ) {
-        let advance_until_i32: i32 = (Into::<RelativeSampleTime>::into(advance_until)).into();
-        println!("advance_until={}", advance_until_i32);
+        // println!(
+        //     "advance_until={}",
+        //     Into::<u32>::into(Into::<RelativeSampleTime>::into(advance_until))
+        // );
         self.timed_tempo.advance_until(advance_until);
         self.state.advance_until(advance_until);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use test_log::test;
+
+    #[test]
+    fn check_jogwheel() {
+        let mut jogwheel = Jogwheel::new(2048, 33.33);
+        jogwheel.set_sample_rate(48_000);
+        jogwheel.interval(0, 2048);
+        jogwheel.check(2048);
+        println!("{:?}", jogwheel.timed_tempo.queue);
     }
 }

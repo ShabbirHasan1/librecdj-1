@@ -8,7 +8,7 @@ use libsampleaccurate::{
 use rtrb::{Consumer, Producer};
 use tracing::{debug, info};
 
-use crate::jogwheel::Jogwheel;
+use crate::{dummy_player::DummyPlayer, jogwheel::Jogwheel};
 
 pub const INTERVALS_PER_ROUND: f64 = 2048.0;
 pub const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
@@ -114,7 +114,7 @@ impl jack::ProcessHandler for JackProcessHandler {
             match command {
                 Command::Reset => {
                     self.jogwheel_accum = 0;
-                    self.player = DummyPlayer::new();
+                    self.player = DummyPlayer::default();
                     self.jogwheel =
                         Jogwheel::new(INTERVALS_PER_ROUND as usize, ROUNDS_PER_MINUTE as f32)
                 }
@@ -212,7 +212,7 @@ impl JackBackend {
             midi_in,
             producer_event,
             jogwheel: Jogwheel::new(INTERVALS_PER_ROUND as usize, ROUNDS_PER_MINUTE as f32),
-            player: DummyPlayer::new(),
+            player: DummyPlayer::default(),
             frame_time: 0,
             jogwheel_accum: 0,
             consumer_command,
@@ -225,44 +225,6 @@ impl JackBackend {
             _async_client: async_client,
             consumer_event,
             producer_command,
-        }
-    }
-}
-
-struct DummyPlayer {
-    old_tempo: f64,
-    tempo: f64,
-    position_seconds: f64,
-}
-
-impl DummyPlayer {
-    pub fn new() -> Self {
-        Self {
-            tempo: 0.0,
-            old_tempo: 0.0,
-            position_seconds: 0.0,
-        }
-    }
-
-    pub fn set_tempo(&mut self, tempo: f64) {
-        self.tempo = tempo;
-    }
-
-    pub fn process(&mut self, frame_size_samples: f64, sample_rate: f64) {
-        let old_tempo_progress_samples = self.old_tempo;
-        let relative_progress_samples =
-            (frame_size_samples.powi(2) * (self.tempo - self.old_tempo).powi(2)).sqrt()
-                * self.tempo.signum();
-
-        let absolute_progress_samples = old_tempo_progress_samples + relative_progress_samples;
-        let absolute_progress_seconds = absolute_progress_samples / sample_rate;
-
-        self.position_seconds += absolute_progress_seconds;
-        if relative_progress_samples > 0. {
-            // println!("relative_progress_sampless={}", relative_progress_samples);
-            // println!("position_seconds={}", self.position_seconds);
-            // println!("tempo={}", self.tempo);
-            // println!("position_angle={}", self.jogwheel_angle());
         }
     }
 }
