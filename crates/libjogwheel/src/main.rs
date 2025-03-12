@@ -1,4 +1,5 @@
 #![feature(strict_overflow_ops)]
+mod calculate;
 mod dummy_player;
 mod filter;
 mod jack;
@@ -7,14 +8,17 @@ mod scratch_engine;
 
 use std::time::SystemTime;
 
-use crate::jack::{Event, JackBackend};
+use crate::{
+    calculate::{
+        calc_position_interval_to_jogwheel_angle, calc_position_interval_to_position_seconds,
+        calc_position_seconds_to_jogwheel_interval,
+    },
+    filter::LowPass,
+    jack::Command,
+    jack::{Event, JackBackend},
+};
 use eframe::egui::{self, vec2, Color32, Painter, Pos2, Sense, Stroke, Ui, Vec2, ViewportBuilder};
 use egui_plot::{Bar, BarChart, Line, Plot, Points};
-use filter::LowPass;
-use jack::{
-    position_interval_to_jogwheel_angle, position_interval_to_position_seconds,
-    position_seconds_to_jogwheel_interval, Command,
-};
 use tracing::info;
 
 fn main() {
@@ -151,7 +155,7 @@ impl MyEguiApp {
                     position_secs,
                 } => {
                     let x = (time) as f64;
-                    let accum = position_seconds_to_jogwheel_interval(position_secs);
+                    let accum = calc_position_seconds_to_jogwheel_interval(position_secs);
                     // println!("accum=({x:?}, {accum:?})");
                     self.player_position_points.push([x, accum as f64]);
                     self.player_position_seconds = position_secs;
@@ -244,12 +248,13 @@ impl eframe::App for MyEguiApp {
                 ui.vertical(|ui| {
                     ui.set_min_width(200.0);
                     let jogwheel_accum = self.accum_points.last().map(|l| l[1]).unwrap_or(0.0);
-                    let jogwheel_angle = position_interval_to_jogwheel_angle(jogwheel_accum);
-                    let jogwheel_position = position_interval_to_position_seconds(jogwheel_accum);
+                    let jogwheel_angle = calc_position_interval_to_jogwheel_angle(jogwheel_accum);
+                    let jogwheel_position =
+                        calc_position_interval_to_position_seconds(jogwheel_accum);
 
                     let player_position = self.player_position_seconds;
-                    let player_accum = position_seconds_to_jogwheel_interval(player_position);
-                    let player_angle = position_interval_to_jogwheel_angle(player_accum);
+                    let player_accum = calc_position_seconds_to_jogwheel_interval(player_position);
+                    let player_angle = calc_position_interval_to_jogwheel_angle(player_accum);
 
                     draw_circle(
                         ui,
@@ -273,7 +278,7 @@ impl eframe::App for MyEguiApp {
                         self.player_position_seconds
                     ));
                     let player_interval =
-                        position_seconds_to_jogwheel_interval(self.player_position_seconds);
+                        calc_position_seconds_to_jogwheel_interval(self.player_position_seconds);
                     ui.label(format!("Position (interval): {:.2}", player_interval));
                     let error =
                         player_interval - self.accum_points.last().map(|l| l[1]).unwrap_or(0.0);

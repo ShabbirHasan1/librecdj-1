@@ -1,0 +1,209 @@
+//! This module contains most of the math needed for libjogwheel
+//!
+
+pub const INTERVALS_PER_ROUND: f64 = 2048.0;
+pub const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
+
+pub fn calc_position_seconds_to_position_rounds(position_seconds: f64) -> f64 {
+    position_seconds * rounds_per_second()
+}
+
+pub fn calc_position_seconds_to_jogwheel_interval(position_seconds: f64) -> f64 {
+    let position_rounds = calc_position_seconds_to_position_rounds(position_seconds);
+    position_rounds * INTERVALS_PER_ROUND
+}
+
+pub fn calc_position_seconds_to_jogwheel_angle(position_seconds: f64) -> f64 {
+    calc_position_seconds_to_jogwheel_interval(position_seconds) / INTERVALS_PER_ROUND * 360.0
+}
+
+pub fn calc_position_interval_to_jogwheel_angle(position_interval: f64) -> f64 {
+    position_interval / INTERVALS_PER_ROUND
+}
+
+pub fn calc_position_interval_to_rounds(position_interval: f64) -> f64 {
+    position_interval / INTERVALS_PER_ROUND
+}
+
+pub fn calc_interval_to_seconds(interval: f64, rpm: f64, ipr: f64) -> f64 {
+    let intervals_per_minute = rpm * ipr;
+    interval * (intervals_per_minute / 60.)
+}
+
+pub fn rounds_per_second() -> f64 {
+    ROUNDS_PER_MINUTE / 60.0
+}
+
+pub fn calc_samples_to_seconds(samples: f64, sample_rate: f64) -> f64 {
+    samples / sample_rate
+}
+
+pub fn calc_seconds_to_samples(seconds: f64, sample_rate: f64) -> f64 {
+    seconds * sample_rate
+}
+
+pub fn calc_position_interval_to_position_seconds(position_interval: f64) -> f64 {
+    calc_position_interval_to_rounds(position_interval) / rounds_per_second()
+}
+
+/// Calculate the theoretical advancement (in samples) of the Player
+/// 3
+///
+/// * `fs_frame_size_samples`*(FS)*
+/// * `a_start_tempo` - (a)
+/// * `b_end_tempo` - (b)
+///
+///
+/// ## Creating the integration:
+/// tempo of player in a slice from 0 to the slice.length at time t $ tempo(t) = (a - b)/F dot t + a $
+/// $ #sym.integral^F_0 a dot x + c dif x $
+/// $ arrow a dot #sym.integral^F_0 x + c dif x $
+/// $ arrow a dot #sym.integral^F_0 x dif x  + c dot x $
+/// $ arrow a dot 1/2 dot x^2  + c dot x $
+pub fn calc_relative_progress_samples(
+    fs_frame_size_samples: f64,
+    a_start_tempo: f64,
+    b_end_tempo: f64,
+) -> f64 {
+    let fs = fs_frame_size_samples;
+    let a = a_start_tempo;
+    let b = b_end_tempo;
+
+    let calc_integral = |x: f64| (((a - b) / fs) / 2.) * x.powi(2) + b * x;
+    calc_integral(fs)
+}
+
+/// Calculte how many intervals per second a jogwheel need to yield to get
+/// a paused track to tempo 1.0
+pub fn calc_intervals_per_seconds_for_tempo_one(
+    intervals_per_round: f64,
+    rounds_per_minute: f64,
+) -> f64 {
+    let intervals_per_minute_for_tempo_one = intervals_per_round * rounds_per_minute;
+    intervals_per_minute_for_tempo_one / 60.
+}
+
+pub fn calc_tempo_for_interval(
+    interval: f64,
+    chunk_seconds: f64,
+    intervals_per_second_for_tempo_one: f64,
+) -> f64 {
+    println!(
+        "calcualte tempo interval={interval} chunk_seconds={chunk_seconds} intervals_per_second_for_tempo_one={}",
+        intervals_per_second_for_tempo_one
+    );
+    (interval / chunk_seconds) * (1. / intervals_per_second_for_tempo_one)
+}
+
+#[cfg(test)]
+mod test {
+    use crate::calculate::{
+        calc_intervals_per_seconds_for_tempo_one, calc_relative_progress_samples,
+        calc_samples_to_seconds, calc_seconds_to_samples, calc_tempo_for_interval,
+    };
+    use crate::dummy_player::DummyPlayer;
+
+    use super::{
+        calc_position_interval_to_position_seconds, calc_position_seconds_to_jogwheel_interval,
+        ROUNDS_PER_MINUTE,
+    };
+
+    use super::INTERVALS_PER_ROUND;
+    use pretty_assertions::assert_eq;
+    use test_log::test;
+
+    #[test]
+    pub fn test_calc_position_interval_to_position_seconds() {
+        let test_case = |t| {
+            assert_eq!(
+                calc_position_interval_to_position_seconds(
+                    ROUNDS_PER_MINUTE * INTERVALS_PER_ROUND * t
+                ),
+                60.0 * t
+            )
+        };
+
+        test_case(0.0);
+        test_case(0.5);
+        test_case(1.0);
+        test_case(2.0);
+        test_case(3.5);
+    }
+
+    #[test]
+    pub fn test_calc_position_seconds_to_jogwheel_interval() {
+        let test_case = |t| {
+            assert_eq!(
+                calc_position_seconds_to_jogwheel_interval(60.0 * t),
+                ROUNDS_PER_MINUTE * INTERVALS_PER_ROUND * t
+            )
+        };
+
+        test_case(0.0);
+        test_case(0.5);
+        test_case(1.0);
+        test_case(2.0);
+        test_case(3.5);
+    }
+
+    #[test]
+    pub fn test_calc_samples_to_seconds() {
+        let test_case =
+            |samples, rate, result| assert_eq!(calc_samples_to_seconds(samples, rate), result);
+
+        test_case(48_000.0, 48_000.0, 1.0);
+        test_case(24_000.0, 48_000.0, 0.5);
+        test_case(1., 48_000.0, 1.0 / 48_000.);
+    }
+
+    #[test]
+    pub fn test_calc_seconds_to_samples() {
+        let test_case =
+            |samples, rate, result| assert_eq!(calc_seconds_to_samples(samples, rate), result);
+
+        test_case(1.0, 48_000., 48_000.);
+        test_case(2.0, 48_000., 96_000.);
+        test_case(0.5, 48_000., 24_000.);
+        test_case(0.02, 48_000., 960.);
+    }
+
+    #[test]
+    fn test_calc_relative_progress_samples() {
+        assert_eq!(calc_relative_progress_samples(48_000., 1.0, 1.0), 48_000.);
+        assert_eq!(calc_relative_progress_samples(48_000., 0.5, 0.5), 24_000.);
+        assert_eq!(calc_relative_progress_samples(48_000., 0.75, 0.75), 36_000.);
+        assert_eq!(calc_relative_progress_samples(48_000., 0.0, 1.0), 24_000.);
+    }
+
+    #[test]
+    fn test_calc_intervals_per_seconds_for_tempo_one() {
+        let test_case = |ipr, rpm, result| {
+            assert_eq!(calc_intervals_per_seconds_for_tempo_one(ipr, rpm), result)
+        };
+        test_case(2048., 33. + 1. / 3., 1137.7777777777778);
+    }
+
+    #[test]
+    fn test_calc_tempo_for_interval() {
+        const INTERVALS_PER_ROUND: f64 = 2048.0;
+        const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
+        const SAMPLE_RATE: f64 = 48_000.;
+        let test_case = |interval, chunk_seconds, ipsfto, result| {
+            let mut dummy_player =
+                DummyPlayer::new(calc_tempo_for_interval(interval, chunk_seconds, ipsfto));
+
+            dummy_player.process(
+                calc_seconds_to_samples(chunk_seconds, SAMPLE_RATE),
+                SAMPLE_RATE,
+            );
+
+            assert_eq!(dummy_player.position_seconds, result);
+        };
+        test_case(
+            INTERVALS_PER_ROUND,
+            60.0,
+            calc_intervals_per_seconds_for_tempo_one(INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE),
+            60.0,
+        );
+    }
+}

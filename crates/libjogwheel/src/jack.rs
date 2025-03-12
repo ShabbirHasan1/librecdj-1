@@ -8,10 +8,11 @@ use libsampleaccurate::{
 use rtrb::{Consumer, Producer};
 use tracing::{debug, info};
 
-use crate::{dummy_player::DummyPlayer, jogwheel::Jogwheel};
-
-pub const INTERVALS_PER_ROUND: f64 = 2048.0;
-pub const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
+use crate::{
+    calculate::{INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE},
+    dummy_player::DummyPlayer,
+    jogwheel::Jogwheel,
+};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 struct Midi {
@@ -227,33 +228,4 @@ impl JackBackend {
             producer_command,
         }
     }
-}
-
-pub fn position_seconds_to_position_rounds(position_seconds: f64) -> f64 {
-    position_seconds * rounds_per_second()
-}
-
-pub fn position_seconds_to_jogwheel_interval(position_seconds: f64) -> f64 {
-    let position_rounds = position_seconds_to_position_rounds(position_seconds);
-    position_rounds * INTERVALS_PER_ROUND
-}
-
-pub fn position_seconds_to_jogwheel_angle(position_seconds: f64) -> f64 {
-    position_seconds_to_jogwheel_interval(position_seconds) / INTERVALS_PER_ROUND * 360.0
-}
-
-pub fn position_interval_to_jogwheel_angle(position_interval: f64) -> f64 {
-    (position_interval / INTERVALS_PER_ROUND)
-}
-
-pub fn position_interval_to_rounds(position_interval: f64) -> f64 {
-    (position_interval / INTERVALS_PER_ROUND)
-}
-
-pub fn rounds_per_second() -> f64 {
-    ROUNDS_PER_MINUTE / 60.0
-}
-
-pub fn position_interval_to_position_seconds(position_interval: f64) -> f64 {
-    position_interval_to_rounds(position_interval) / rounds_per_second()
 }

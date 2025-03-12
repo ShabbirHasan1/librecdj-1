@@ -1,6 +1,11 @@
 use std::{convert::Into, ops::Neg};
 
-use crate::filter::LowPass;
+use crate::{
+    calculate::{
+        calc_intervals_per_seconds_for_tempo_one, calc_seconds_to_samples, calc_tempo_for_interval,
+    },
+    filter::LowPass,
+};
 use libsampleaccurate::{
     sample_accurate::SampleAccurateTrait,
     timed_parameter::{TimedParameter, TimedParameterTrait},
@@ -93,7 +98,7 @@ impl Jogwheel {
     pub fn interval_unfiltered(&mut self, time: u32, interval: i32) {
         let last_interval = self.timed_tempo.last_point().to_owned();
         if time < last_interval.0.into() {
-            warn!("Tried inserting a timed interval earlier then what we have in the queue");
+            warn!("Tried inserting a timed interval earlier then what we have in the queue. time={} last_time={}", time, last_interval.0);
             return;
         }
 
@@ -166,21 +171,23 @@ impl Jogwheel {
     }
 
     pub fn max_time_between_intervals_as_samples(&self) -> u32 {
-        let sample_rate = self.sample_rate();
-        (MAX_TIME_BETWEEN_JOGWHEEL_INTERVALS_SECONDS * sample_rate as f32) as u32
+        calc_seconds_to_samples(
+            MAX_TIME_BETWEEN_JOGWHEEL_INTERVALS_SECONDS as f64,
+            self.sample_rate() as f64,
+        ) as u32
     }
 
     pub fn intervals_per_second_for_tempo_one(&self) -> f32 {
-        let intervals_per_minute_for_tempo_one = self.intervals_per_round as f32 * self.rpm;
-        intervals_per_minute_for_tempo_one / 60.
+        calc_intervals_per_seconds_for_tempo_one(self.intervals_per_round as f64, self.rpm as f64)
+            as f32
     }
 
     pub fn calculate_tempo(&self, interval: i32, chunk_seconds: f32) -> f32 {
-        println!(
-            "calcualte tempo interval={interval} chunk_seconds={chunk_seconds} intervals_per_second_for_tempo_one={}",
-            self.intervals_per_second_for_tempo_one()
-        );
-        (interval as f32 / chunk_seconds) * (1. / self.intervals_per_second_for_tempo_one())
+        calc_tempo_for_interval(
+            interval as f64,
+            chunk_seconds as f64,
+            self.intervals_per_second_for_tempo_one() as f64,
+        ) as f32
     }
 }
 
@@ -211,15 +218,38 @@ impl SampleAccurateTrait for Jogwheel {
 
 #[cfg(test)]
 mod tests {
+    use crate::{calculate::calc_position_interval_to_position_seconds, dummy_player::DummyPlayer};
+
     use super::*;
+    use libsampleaccurate::sample_accurate::SampleAccurateIterator;
     use test_log::test;
 
     #[test]
-    fn check_jogwheel() {
+    fn test_jogwheel() {
+        const SAMPLE_RATE_OUT: u32 = 48_000;
+        let mut dummy_player = DummyPlayer::new(0.0);
         let mut jogwheel = Jogwheel::new(2048, 33.33);
-        jogwheel.set_sample_rate(48_000);
-        jogwheel.interval(0, 2048);
-        jogwheel.check(2048);
-        println!("{:?}", jogwheel.timed_tempo.queue);
+        jogwheel.set_sample_rate(SAMPLE_RATE_OUT);
+        jogwheel.interval(12, 12);
+        jogwheel.interval(14, 12);
+        jogwheel.interval(16, 12);
+
+        let frame_size = 48_000;
+        jogwheel.check(frame_size).expect("Should be ok");
+
+        let mut span_iterator = SampleAccurateIterator::new(frame_size.into());
+        while let Some(span) = span_iterator.next2(&jogwheel) {
+            let chunk_size: u32 = Into::<u32>::into(span.end) - Into::<u32>::into(span.start);
+            let tempo = jogwheel.timed_tempo.value_at(span.end) as f64;
+            println!("{}..{} tempo={}", span.start, span.end, tempo);
+            dummy_player.set_tempo(tempo);
+            dummy_player.process(chunk_size as f64, SAMPLE_RATE_OUT as f64);
+        }
+        jogwheel.advance_until(frame_size);
+
+        assert_eq!(
+            dummy_player.position_seconds,
+            calc_position_interval_to_position_seconds(36.0)
+        );
     }
 }
