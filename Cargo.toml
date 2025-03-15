@@ -9,7 +9,6 @@ members = [
 	"crates/libwaveform",
 	"crates/libmetadata",
 	"crates/libbackend",
-	"crates/libscratchengine",
 	"crates/gui",
   "crates/libsampleaccurate",
 ]

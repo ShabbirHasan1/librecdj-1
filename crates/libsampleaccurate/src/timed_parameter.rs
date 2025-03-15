@@ -1,5 +1,6 @@
 use std::{
     collections::VecDeque,
+    fmt::Display,
     ops::{Range, RangeInclusive},
 };
 
@@ -30,7 +31,7 @@ pub trait TimedParameterQueueTrait<T> {
     fn queue_mut(&mut self) -> &mut VecDeque<(RelativeSampleTime, T)>;
 }
 
-pub trait TimedParameterTrait<T: Copy + Clone>
+pub trait TimedParameterTrait<T: Copy + Clone + Display>
 where
     Self: TimedParameterQueueTrait<T>,
 {
@@ -94,7 +95,14 @@ where
         }
     }
 
-    fn insert_point<IntoTime: Into<RelativeSampleTime> + Copy>(
+    fn insert_point<IntoTime: Into<RelativeSampleTime> + Copy>(&mut self, time: IntoTime, value: T)
+    where
+        T: Display,
+    {
+        trace!("insert_point({}, {})", time.into(), value);
+        self._insert_point(time, value)
+    }
+    fn _insert_point<IntoTime: Into<RelativeSampleTime> + Copy>(
         &mut self,
         time: IntoTime,
         value: T,
@@ -133,12 +141,26 @@ where
         &mut self,
         time: Range<IntoTime>,
         value: RangeInclusive<T>,
-    ) {
-        self.insert_point(time.start, value.start().to_owned());
-        self.insert_point(time.end, value.end().to_owned());
+    ) where
+        T: Display,
+    {
+        trace!(
+            "insert_line({}..{}, {}..={})",
+            std::convert::Into::<RelativeSampleTime>::into(time.start),
+            std::convert::Into::<RelativeSampleTime>::into(time.end),
+            value.start(),
+            value.end()
+        );
+        self._insert_point(time.start, value.start().to_owned());
+        self._insert_point(time.end, value.end().to_owned());
     }
 
-    fn last_point(&self) -> &(RelativeSampleTime, T) {
+    fn last_point(&self) -> &(RelativeSampleTime, T)
+    where
+        T: Display + std::fmt::Debug,
+    {
+        let iter = self.queue().iter();
+        println!("{:?}", iter.collect::<Vec<&(RelativeSampleTime, T)>>());
         #[allow(clippy::expect_used)]
         self.queue()
             .iter()
@@ -147,7 +169,10 @@ where
     }
 }
 
-impl<T, const SIZE: usize> TimedParameter<T, SIZE> {
+impl<T, const SIZE: usize> TimedParameter<T, SIZE>
+where
+    T: Display,
+{
     pub fn new(init: T) -> Self {
         let mut result = Self::new_empty();
         result.insert_point(0, init);
@@ -173,6 +198,7 @@ impl<T, const SIZE: usize> TimedParameter<T, SIZE> {
         time: IntoTime,
         value: T,
     ) {
+        trace!("insert_point({}, {})", time.into(), value);
         match self.find_closest_point(time) {
             Ok(pos) => {
                 self.queue[pos].1 = value;
@@ -212,7 +238,7 @@ impl<T, const SIZE: usize> TimedParameterQueueTrait<T> for TimedParameter<T, SIZ
 
 impl<T, Number, const SIZE: usize> From<&[(Number, T); SIZE]> for TimedParameter<T, SIZE>
 where
-    T: Copy + Clone,
+    T: Copy + Clone + Display,
     Number: num_traits::PrimInt + Into<RelativeSampleTime>,
 {
     fn from(value: &[(Number, T); SIZE]) -> Self {

@@ -1,4 +1,4 @@
-use std::{collections::VecDeque, convert::Into, ops::Range};
+use std::{collections::VecDeque, convert::Into, fmt::Display, ops::Range};
 
 use crate::{
     timed_parameter::{TimedParameter, TimedParameterQueueTrait, TimedParameterTrait, ValueAt},
@@ -83,7 +83,7 @@ where
 
 impl<T, const SIZE: usize> SampleAccurateTrait for TimedParameter<T, SIZE>
 where
-    T: Copy + std::fmt::Debug,
+    T: Copy + std::fmt::Debug + Display,
     Self: TimedParameterTrait<T>,
 {
     fn front_time(&self) -> Option<RelativeSampleTime> {

@@ -1,6 +1,8 @@
 //! This module contains most of the math needed for libjogwheel
 //!
 
+use tracing::trace;
+
 pub const INTERVALS_PER_ROUND: f64 = 2048.0;
 pub const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
 
@@ -85,14 +87,16 @@ pub fn calc_intervals_per_seconds_for_tempo_one(
 
 pub fn calc_tempo_for_interval(
     interval: f64,
-    chunk_seconds: f64,
-    intervals_per_second_for_tempo_one: f64,
+    start_tempo: f64,
+    rounds_per_minute: f64,
+    intervals_per_round: f64,
+    chunk_length_samples: f64,
+    sample_rate: f64,
 ) -> f64 {
-    println!(
-        "calcualte tempo interval={interval} chunk_seconds={chunk_seconds} intervals_per_second_for_tempo_one={}",
-        intervals_per_second_for_tempo_one
-    );
-    (interval / chunk_seconds) * (1. / intervals_per_second_for_tempo_one)
+    trace!("calc_tempo_for_interval(interval={interval}, start_tempo={start_tempo}, rounds_per_minute={rounds_per_minute}, intervals_per_round={intervals_per_round}, chunk_length_samples={chunk_length_samples}, sample_rate={sample_rate})");
+    3. * start_tempo
+        - ((interval * rounds_per_minute * intervals_per_round)
+            / (30. * chunk_length_samples * sample_rate))
 }
 
 #[cfg(test)]
@@ -188,22 +192,34 @@ mod test {
         const INTERVALS_PER_ROUND: f64 = 2048.0;
         const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
         const SAMPLE_RATE: f64 = 48_000.;
-        let test_case = |interval, chunk_seconds, ipsfto, result| {
-            let mut dummy_player =
-                DummyPlayer::new(calc_tempo_for_interval(interval, chunk_seconds, ipsfto));
+        let test_case = |intervals_per_round,
+                         rounds_per_minute,
+                         sample_rate,
+                         interval,
+                         start_tempo,
+                         chunk_length_samples,
+                         result| {
+            let mut dummy_player = DummyPlayer::new(calc_tempo_for_interval(
+                interval,
+                start_tempo,
+                rounds_per_minute,
+                intervals_per_round,
+                chunk_length_samples,
+                sample_rate,
+            ));
 
-            dummy_player.process(
-                calc_seconds_to_samples(chunk_seconds, SAMPLE_RATE),
-                SAMPLE_RATE,
-            );
+            dummy_player.process(chunk_length_samples, SAMPLE_RATE);
 
             assert_eq!(dummy_player.position_seconds, result);
         };
         test_case(
             INTERVALS_PER_ROUND,
+            ROUNDS_PER_MINUTE,
+            SAMPLE_RATE,
             60.0,
-            calc_intervals_per_seconds_for_tempo_one(INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE),
-            60.0,
+            1.0,
+            60.0 * SAMPLE_RATE,
+            60.0 * SAMPLE_RATE,
         );
     }
 }
