@@ -274,7 +274,7 @@ mod tests {
             calc_position_interval_to_position_seconds(
                 36.0,
                 INTERVALS_PER_ROUND,
-                ROUNDS_PER_MINUTE / 60.
+                ROUNDS_PER_MINUTE
             )
         );
     }

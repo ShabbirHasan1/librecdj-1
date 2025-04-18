@@ -5,32 +5,37 @@ use tracing::trace;
 
 pub fn calc_position_seconds_to_position_rounds(
     position_seconds: f64,
-    rounds_per_second: f64,
+    rounds_per_minute: f64,
 ) -> f64 {
+    let rounds_per_second = calc_rounds_per_second(rounds_per_minute);
     position_seconds * rounds_per_second
 }
 
 pub fn calc_position_seconds_to_jogwheel_interval(
     position_seconds: f64,
-    rounds_per_second: f64,
+    rounds_per_minute: f64,
     intervals_per_round: f64,
 ) -> f64 {
     let position_rounds =
-        calc_position_seconds_to_position_rounds(position_seconds, rounds_per_second);
+        calc_position_seconds_to_position_rounds(position_seconds, rounds_per_minute);
     position_rounds * intervals_per_round
 }
 
 pub fn calc_position_seconds_to_jogwheel_angle(
     position_seconds: f64,
-    rounds_per_second: f64,
+    rounds_per_minute: f64,
     intervals_per_round: f64,
 ) -> f64 {
     calc_position_seconds_to_jogwheel_interval(
         position_seconds,
-        rounds_per_second,
+        rounds_per_minute,
         intervals_per_round,
     ) / intervals_per_round
         * 360.0
+}
+
+pub fn calc_rounds_per_second(rounds_per_minute: f64) -> f64 {
+    rounds_per_minute / 60.
 }
 
 pub fn calc_position_interval_to_jogwheel_angle(
@@ -60,8 +65,9 @@ pub fn calc_seconds_to_samples(seconds: f64, sample_rate: f64) -> f64 {
 pub fn calc_position_interval_to_position_seconds(
     position_interval: f64,
     intervals_per_round: f64,
-    rounds_per_second: f64,
+    rounds_per_minute: f64,
 ) -> f64 {
+    let rounds_per_second = calc_rounds_per_second(rounds_per_minute);
     calc_position_interval_to_rounds(position_interval, intervals_per_round) / rounds_per_second
 }
 
@@ -141,7 +147,7 @@ mod test {
     pub fn test_calc_position_interval_to_position_seconds() {
         let test_case = |t, rpm, ipr| {
             assert_eq!(
-                calc_position_interval_to_position_seconds(rpm * ipr * t, ipr, rpm / 60.),
+                calc_position_interval_to_position_seconds(rpm * ipr * t, ipr, rpm),
                 60.0 * t
             )
         };

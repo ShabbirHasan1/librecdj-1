@@ -160,7 +160,7 @@ impl MyEguiApp {
                     let x = (time) as f64;
                     let accum = calc_position_seconds_to_jogwheel_interval(
                         position_secs,
-                        ROUNDS_PER_MINUTE / 60.,
+                        ROUNDS_PER_MINUTE,
                         INTERVALS_PER_ROUND,
                     );
                     // println!("accum=({x:?}, {accum:?})");
@@ -262,13 +262,13 @@ impl eframe::App for MyEguiApp {
                     let jogwheel_position = calc_position_interval_to_position_seconds(
                         jogwheel_accum,
                         INTERVALS_PER_ROUND,
-                        ROUNDS_PER_MINUTE / 60.,
+                        ROUNDS_PER_MINUTE,
                     );
 
                     let player_position = self.player_position_seconds;
                     let player_accum = calc_position_seconds_to_jogwheel_interval(
                         player_position,
-                        ROUNDS_PER_MINUTE / 60.,
+                        ROUNDS_PER_MINUTE,
                         INTERVALS_PER_ROUND,
                     );
                     let player_angle =
@@ -297,7 +297,7 @@ impl eframe::App for MyEguiApp {
                     ));
                     let player_interval = calc_position_seconds_to_jogwheel_interval(
                         self.player_position_seconds,
-                        ROUNDS_PER_MINUTE / 60.,
+                        ROUNDS_PER_MINUTE,
                         INTERVALS_PER_ROUND,
                     );
                     ui.label(format!("Position (interval): {:.2}", player_interval));
