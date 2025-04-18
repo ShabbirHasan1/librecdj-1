@@ -3,37 +3,50 @@
 
 use tracing::trace;
 
-pub const INTERVALS_PER_ROUND: f64 = 2048.0;
-pub const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
-
-pub fn calc_position_seconds_to_position_rounds(position_seconds: f64) -> f64 {
-    position_seconds * rounds_per_second()
+pub fn calc_position_seconds_to_position_rounds(
+    position_seconds: f64,
+    rounds_per_second: f64,
+) -> f64 {
+    position_seconds * rounds_per_second
 }
 
-pub fn calc_position_seconds_to_jogwheel_interval(position_seconds: f64) -> f64 {
-    let position_rounds = calc_position_seconds_to_position_rounds(position_seconds);
-    position_rounds * INTERVALS_PER_ROUND
+pub fn calc_position_seconds_to_jogwheel_interval(
+    position_seconds: f64,
+    rounds_per_second: f64,
+    intervals_per_round: f64,
+) -> f64 {
+    let position_rounds =
+        calc_position_seconds_to_position_rounds(position_seconds, rounds_per_second);
+    position_rounds * intervals_per_round
 }
 
-pub fn calc_position_seconds_to_jogwheel_angle(position_seconds: f64) -> f64 {
-    calc_position_seconds_to_jogwheel_interval(position_seconds) / INTERVALS_PER_ROUND * 360.0
+pub fn calc_position_seconds_to_jogwheel_angle(
+    position_seconds: f64,
+    rounds_per_second: f64,
+    intervals_per_round: f64,
+) -> f64 {
+    calc_position_seconds_to_jogwheel_interval(
+        position_seconds,
+        rounds_per_second,
+        intervals_per_round,
+    ) / intervals_per_round
+        * 360.0
 }
 
-pub fn calc_position_interval_to_jogwheel_angle(position_interval: f64) -> f64 {
-    position_interval / INTERVALS_PER_ROUND
+pub fn calc_position_interval_to_jogwheel_angle(
+    position_interval: f64,
+    intervals_per_round: f64,
+) -> f64 {
+    position_interval / intervals_per_round
 }
 
-pub fn calc_position_interval_to_rounds(position_interval: f64) -> f64 {
-    position_interval / INTERVALS_PER_ROUND
+pub fn calc_position_interval_to_rounds(position_interval: f64, intervals_per_round: f64) -> f64 {
+    position_interval / intervals_per_round
 }
 
 pub fn calc_interval_to_seconds(interval: f64, rpm: f64, ipr: f64) -> f64 {
     let intervals_per_minute = rpm * ipr;
     interval * (intervals_per_minute / 60.)
-}
-
-pub fn rounds_per_second() -> f64 {
-    ROUNDS_PER_MINUTE / 60.0
 }
 
 pub fn calc_samples_to_seconds(samples: f64, sample_rate: f64) -> f64 {
@@ -44,8 +57,12 @@ pub fn calc_seconds_to_samples(seconds: f64, sample_rate: f64) -> f64 {
     seconds * sample_rate
 }
 
-pub fn calc_position_interval_to_position_seconds(position_interval: f64) -> f64 {
-    calc_position_interval_to_rounds(position_interval) / rounds_per_second()
+pub fn calc_position_interval_to_position_seconds(
+    position_interval: f64,
+    intervals_per_round: f64,
+    rounds_per_second: f64,
+) -> f64 {
+    calc_position_interval_to_rounds(position_interval, intervals_per_round) / rounds_per_second
 }
 
 /// Calculate the theoretical advancement (in samples) of the Player
@@ -77,12 +94,17 @@ pub fn calc_relative_progress_samples(
 
 /// Calculte how many intervals per second a jogwheel need to yield to get
 /// a paused track to tempo 1.0
+#[deprecated]
 pub fn calc_intervals_per_seconds_for_tempo_one(
     intervals_per_round: f64,
     rounds_per_minute: f64,
 ) -> f64 {
     let intervals_per_minute_for_tempo_one = intervals_per_round * rounds_per_minute;
     intervals_per_minute_for_tempo_one / 60.
+}
+
+pub fn calc_angle_per_second_for_tempo_one(rounds_per_minute: f64) -> f64 {
+    (rounds_per_minute / 60.) * 360.
 }
 
 pub fn calc_tempo_for_interval(
@@ -102,52 +124,55 @@ pub fn calc_tempo_for_interval(
 #[cfg(test)]
 mod test {
     use crate::calculate::{
-        calc_intervals_per_seconds_for_tempo_one, calc_relative_progress_samples,
-        calc_samples_to_seconds, calc_seconds_to_samples, calc_tempo_for_interval,
+        calc_angle_per_second_for_tempo_one, calc_intervals_per_seconds_for_tempo_one,
+        calc_relative_progress_samples, calc_samples_to_seconds, calc_seconds_to_samples,
+        calc_tempo_for_interval,
     };
     use crate::dummy_player::DummyPlayer;
 
     use super::{
         calc_position_interval_to_position_seconds, calc_position_seconds_to_jogwheel_interval,
-        ROUNDS_PER_MINUTE,
     };
 
-    use super::INTERVALS_PER_ROUND;
     use pretty_assertions::assert_eq;
     use test_log::test;
 
     #[test]
     pub fn test_calc_position_interval_to_position_seconds() {
-        let test_case = |t| {
+        let test_case = |t, rpm, ipr| {
             assert_eq!(
-                calc_position_interval_to_position_seconds(
-                    ROUNDS_PER_MINUTE * INTERVALS_PER_ROUND * t
-                ),
+                calc_position_interval_to_position_seconds(rpm * ipr * t, ipr, rpm / 60.),
                 60.0 * t
             )
         };
 
-        test_case(0.0);
-        test_case(0.5);
-        test_case(1.0);
-        test_case(2.0);
-        test_case(3.5);
+        const RPM_33: f64 = 33. + 1. / 3.;
+        const INTERVALS_PER_ROUND: f64 = 2048.;
+
+        test_case(0.0, RPM_33, INTERVALS_PER_ROUND);
+        test_case(0.5, RPM_33, INTERVALS_PER_ROUND);
+        test_case(1.0, RPM_33, INTERVALS_PER_ROUND);
+        test_case(2.0, RPM_33, INTERVALS_PER_ROUND);
+        test_case(3.5, RPM_33, INTERVALS_PER_ROUND);
     }
 
     #[test]
     pub fn test_calc_position_seconds_to_jogwheel_interval() {
-        let test_case = |t| {
+        let test_case = |t, rpm, ipr| {
             assert_eq!(
-                calc_position_seconds_to_jogwheel_interval(60.0 * t),
-                ROUNDS_PER_MINUTE * INTERVALS_PER_ROUND * t
+                calc_position_seconds_to_jogwheel_interval(60.0 * t, rpm, ipr),
+                rpm * ipr * t
             )
         };
 
-        test_case(0.0);
-        test_case(0.5);
-        test_case(1.0);
-        test_case(2.0);
-        test_case(3.5);
+        const RPM_33: f64 = 33. + 1. / 3.;
+        const INTERVALS_PER_ROUND: f64 = 2048.;
+
+        test_case(0.0, RPM_33, INTERVALS_PER_ROUND);
+        test_case(0.5, RPM_33, INTERVALS_PER_ROUND);
+        test_case(1.0, RPM_33, INTERVALS_PER_ROUND);
+        test_case(2.0, RPM_33, INTERVALS_PER_ROUND);
+        test_case(3.5, RPM_33, INTERVALS_PER_ROUND);
     }
 
     #[test]
@@ -185,6 +210,13 @@ mod test {
             assert_eq!(calc_intervals_per_seconds_for_tempo_one(ipr, rpm), result)
         };
         test_case(2048., 33. + 1. / 3., 1137.7777777777778);
+    }
+
+    #[test]
+    fn test_calc_angle_per_second_for_tempo_one() {
+        let test_case = |rpm, result| assert_eq!(calc_angle_per_second_for_tempo_one(rpm), result);
+
+        test_case(33. + 1. / 3., ((33.0 + 1. / 3.) * 360.) / 60.);
     }
 
     #[test]

@@ -9,9 +9,7 @@ use rtrb::{Consumer, Producer};
 use tracing::{debug, info};
 
 use crate::{
-    calculate::{INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE},
-    dummy_player::DummyPlayer,
-    jogwheel::Jogwheel,
+    dummy_player::DummyPlayer, jogwheel::Jogwheel, INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -116,8 +114,7 @@ impl jack::ProcessHandler for JackProcessHandler {
                 Command::Reset => {
                     self.jogwheel_accum = 0;
                     self.player = DummyPlayer::default();
-                    self.jogwheel =
-                        Jogwheel::new(INTERVALS_PER_ROUND as usize, ROUNDS_PER_MINUTE as f32)
+                    self.jogwheel = Jogwheel::new(INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE)
                 }
             }
         }
@@ -212,7 +209,7 @@ impl JackBackend {
             out_a_r,
             midi_in,
             producer_event,
-            jogwheel: Jogwheel::new(INTERVALS_PER_ROUND as usize, ROUNDS_PER_MINUTE as f32),
+            jogwheel: Jogwheel::new(INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE),
             player: DummyPlayer::default(),
             frame_time: 0,
             jogwheel_accum: 0,

@@ -58,12 +58,12 @@ pub struct Jogwheel {
 }
 
 impl Jogwheel {
-    pub fn new(intervals_per_round: usize, rpm: f32) -> Self {
+    pub fn new(intervals_per_round: f64, rpm: f64) -> Self {
         Self {
             state: JogwheelState::Stopped,
 
-            intervals_per_round,
-            rpm,
+            intervals_per_round: intervals_per_round as usize,
+            rpm: rpm as f32,
             sample_rate: 48_000,
 
             filter: LowPass::new(FILTER_DECAY),
@@ -142,9 +142,9 @@ impl Jogwheel {
                 let start_tempo = self.timed_tempo.last_point().1;
                 let tempo =
                     self.calculate_tempo(interval, start_tempo, samples_between_intervals as f32);
-                if tempo.is_nan() || tempo.is_infinite() {
-                    panic!();
-                }
+                // if tempo.is_nan() || tempo.is_infinite() {
+                //     panic!();
+                // }
                 self.timed_tempo.insert_point(time_delayed, tempo);
                 // trace!(
                 //     "insert_point({}, {})",
@@ -235,7 +235,10 @@ impl SampleAccurateTrait for Jogwheel {
 
 #[cfg(test)]
 mod tests {
-    use crate::{calculate::calc_position_interval_to_position_seconds, dummy_player::DummyPlayer};
+    use crate::{
+        calculate::calc_position_interval_to_position_seconds, dummy_player::DummyPlayer,
+        ROUNDS_PER_MINUTE,
+    };
 
     use super::*;
     use libsampleaccurate::sample_accurate::SampleAccurateIterator;
@@ -243,9 +246,11 @@ mod tests {
 
     #[test]
     fn test_jogwheel() {
+        const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
+        const INTERVALS_PER_ROUND: f64 = 2048.;
         const SAMPLE_RATE_OUT: u32 = 48_000;
         let mut dummy_player = DummyPlayer::new(0.0);
-        let mut jogwheel = Jogwheel::new(2048, 33.33);
+        let mut jogwheel = Jogwheel::new(INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE);
         jogwheel.set_sample_rate(SAMPLE_RATE_OUT);
         jogwheel.interval(12, 12);
         jogwheel.interval(14, 12);
@@ -266,7 +271,11 @@ mod tests {
 
         assert_eq!(
             dummy_player.position_seconds,
-            calc_position_interval_to_position_seconds(36.0)
+            calc_position_interval_to_position_seconds(
+                36.0,
+                INTERVALS_PER_ROUND,
+                ROUNDS_PER_MINUTE / 60.
+            )
         );
     }
 }
