@@ -38,19 +38,23 @@ pub fn calc_rounds_per_second(rounds_per_minute: f64) -> f64 {
     rounds_per_minute / 60.
 }
 
-pub fn calc_position_interval_to_jogwheel_angle(
+pub fn calc_intervals_per_minute(rounds_per_minute: f64, intervals_per_round: f64) -> f64 {
+    rounds_per_minute * intervals_per_round
+}
+
+pub fn calc_position_interval_to_jogwheel_rounds(
     position_interval: f64,
     intervals_per_round: f64,
 ) -> f64 {
     position_interval / intervals_per_round
 }
 
-pub fn calc_position_interval_to_rounds(position_interval: f64, intervals_per_round: f64) -> f64 {
-    position_interval / intervals_per_round
-}
-
-pub fn calc_interval_to_seconds(interval: f64, rpm: f64, ipr: f64) -> f64 {
-    let intervals_per_minute = rpm * ipr;
+pub fn calc_interval_to_seconds(
+    interval: f64,
+    rounds_per_minute: f64,
+    intervals_per_round: f64,
+) -> f64 {
+    let intervals_per_minute = calc_intervals_per_minute(rounds_per_minute, intervals_per_round);
     interval * (intervals_per_minute / 60.)
 }
 
@@ -68,7 +72,8 @@ pub fn calc_position_interval_to_position_seconds(
     rounds_per_minute: f64,
 ) -> f64 {
     let rounds_per_second = calc_rounds_per_second(rounds_per_minute);
-    calc_position_interval_to_rounds(position_interval, intervals_per_round) / rounds_per_second
+    calc_position_interval_to_jogwheel_rounds(position_interval, intervals_per_round)
+        / rounds_per_second
 }
 
 /// Calculate the theoretical advancement (in samples) of the Player

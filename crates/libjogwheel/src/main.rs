@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use crate::{
     calculate::{
-        calc_position_interval_to_jogwheel_angle, calc_position_interval_to_position_seconds,
+        calc_position_interval_to_jogwheel_rounds, calc_position_interval_to_position_seconds,
         calc_position_seconds_to_jogwheel_interval,
     },
     filter::LowPass,
@@ -255,7 +255,7 @@ impl eframe::App for MyEguiApp {
                 ui.vertical(|ui| {
                     ui.set_min_width(200.0);
                     let jogwheel_accum = self.accum_points.last().map(|l| l[1]).unwrap_or(0.0);
-                    let jogwheel_angle = calc_position_interval_to_jogwheel_angle(
+                    let jogwheel_angle = calc_position_interval_to_jogwheel_rounds(
                         jogwheel_accum,
                         INTERVALS_PER_ROUND,
                     );
@@ -271,8 +271,10 @@ impl eframe::App for MyEguiApp {
                         ROUNDS_PER_MINUTE,
                         INTERVALS_PER_ROUND,
                     );
-                    let player_angle =
-                        calc_position_interval_to_jogwheel_angle(player_accum, INTERVALS_PER_ROUND);
+                    let player_angle = calc_position_interval_to_jogwheel_rounds(
+                        player_accum,
+                        INTERVALS_PER_ROUND,
+                    );
 
                     draw_circle(
                         ui,
