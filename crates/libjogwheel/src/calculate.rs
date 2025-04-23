@@ -96,21 +96,40 @@ pub fn calc_tempo_from_angle_per_seconds(angle_per_seconds: f64, rounds_per_minu
     angle_per_seconds / calc_angle_per_second_for_tempo_one(rounds_per_minute)
 }
 
-pub fn calc_tempo_from_position_interval(
+pub fn calc_tempo_angle_per_second(
     position_interval: f64,
+    tempo_start_angle_per_second: f64,
     intervals_per_round: f64,
-    rounds_per_minute: f64,
     interval_len_samples: f64,
     sample_rate: f64,
 ) -> f64 {
-    let angle_per_seconds = calc_angle_per_seconds_from_position_interval(
+    let angle = calc_position_interval_to_jogwheel_angle(position_interval, intervals_per_round);
+    let interval_len_seconds = interval_len_samples * sample_rate;
+    let d = interval_len_seconds;
+    let tempo_end_angle_per_second =
+        (angle - tempo_start_angle_per_second * 2. * d) / d.powi(2) + tempo_start_angle_per_second;
+    tempo_end_angle_per_second
+}
+
+pub fn calc_tempo(
+    position_interval: f64,
+    tempo_start: f64,
+    rounds_per_minute: f64,
+    intervals_per_round: f64,
+    interval_len_samples: f64,
+    sample_rate: f64,
+) -> f64 {
+    let angle_per_second_for_tempo_one = calc_angle_per_second_for_tempo_one(rounds_per_minute);
+    let tempo_start_angle_per_second = tempo_start / angle_per_second_for_tempo_one;
+    let tempo_angle_per_second = calc_tempo_angle_per_second(
         position_interval,
+        tempo_start_angle_per_second,
         intervals_per_round,
         interval_len_samples,
         sample_rate,
     );
-    println!("angle_per_seconds={angle_per_seconds}");
-    calc_tempo_from_angle_per_seconds(angle_per_seconds, rounds_per_minute)
+
+    tempo_angle_per_second * angle_per_second_for_tempo_one
 }
 
 /// Calculate the theoretical advancement (in samples) of the Player
@@ -157,7 +176,7 @@ mod test {
         calc_angle_per_second_for_tempo_one, calc_angle_per_seconds_from_position_interval,
         calc_position_interval_to_jogwheel_angle, calc_position_interval_to_jogwheel_rounds,
         calc_relative_progress_samples, calc_samples_to_seconds, calc_seconds_to_samples,
-        calc_tempo_from_angle_per_seconds, calc_tempo_from_position_interval,
+        calc_tempo, calc_tempo_from_angle_per_seconds,
     };
     use crate::dummy_player::DummyPlayer;
     use crate::{INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE};
@@ -166,6 +185,7 @@ mod test {
         calc_position_interval_to_position_seconds, calc_position_seconds_to_jogwheel_interval,
     };
 
+    use approx::{abs_diff_eq, relative_eq};
     use pretty_assertions::assert_eq;
     use test_log::test;
 
@@ -298,32 +318,72 @@ mod test {
     }
 
     #[test]
-    fn test_calc_tempo_from_position_interval() {
+    fn test_calc_tempo() {
         let test_case = |position_interval,
-                         assert_tempo,
+                         assert_tempo: f64,
+                         tempo_start,
                          rounds_per_minute,
                          intervals_per_round,
                          interval_len_samples,
                          sample_rate| {
-            assert_eq!(
-                calc_tempo_from_position_interval(
-                    position_interval,
-                    rounds_per_minute,
-                    intervals_per_round,
-                    interval_len_samples,
-                    sample_rate
-                ),
-                assert_tempo
-            )
+            let result: f64 = calc_tempo(
+                position_interval,
+                tempo_start,
+                rounds_per_minute,
+                intervals_per_round,
+                interval_len_samples,
+                sample_rate,
+            );
+            let epsilon = (result - assert_tempo).abs();
+            let EPSILON = 0.000000001;
+            if epsilon >= EPSILON {
+                panic!("epsilon={}\r\nEPSILON={}", epsilon, EPSILON);
+            }
         };
 
         const RPM: f64 = 33. + 1. / 3.;
         const IPR: f64 = 2048.;
         const SAMPLE_RATE: f64 = 48_000.;
 
-        test_case((2048. * RPM) / 60., 1.0, RPM, IPR, SAMPLE_RATE, SAMPLE_RATE);
+        test_case(
+            (2048. * RPM) / 60.,
+            1.0,
+            1.0,
+            RPM,
+            IPR,
+            SAMPLE_RATE,
+            SAMPLE_RATE,
+        );
+        test_case(
+            (2048. * RPM) / 60. / 2.,
+            0.0,
+            1.0,
+            RPM,
+            IPR,
+            SAMPLE_RATE,
+            SAMPLE_RATE,
+        );
+        test_case(
+            (2048. * RPM) / 60. / 20.,
+            0.0,
+            1.0,
+            RPM,
+            IPR,
+            SAMPLE_RATE,
+            SAMPLE_RATE,
+        );
+        test_case(
+            (2048. * RPM) / 60. / 0.75,
+            0.5,
+            1.0,
+            RPM,
+            IPR,
+            SAMPLE_RATE,
+            SAMPLE_RATE,
+        );
         test_case(
             (2048. * RPM * 0.5) / 60.,
+            0.5,
             0.5,
             RPM,
             IPR,
@@ -333,6 +393,7 @@ mod test {
         test_case(
             (2048. * RPM * 2.0) / 60.,
             2.0,
+            2.0,
             RPM,
             IPR,
             SAMPLE_RATE,
@@ -341,12 +402,13 @@ mod test {
         test_case(
             (2048. * RPM * 2.0) / 120.,
             2.0,
+            0.,
             RPM,
             IPR,
             SAMPLE_RATE / 2.,
             SAMPLE_RATE,
         );
-        test_case(0., 0., RPM, IPR, SAMPLE_RATE, SAMPLE_RATE);
+        test_case(0., 0., 0., RPM, IPR, SAMPLE_RATE, SAMPLE_RATE);
     }
 
     #[test]
@@ -379,66 +441,6 @@ mod test {
             200.,
             IPR,
             SAMPLE_RATE,
-            SAMPLE_RATE,
-        );
-    }
-
-    #[test]
-    fn test_calc_tempo_for_interval() {
-        const INTERVALS_PER_ROUND: f64 = 2048.0;
-        const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
-        const SAMPLE_RATE: f64 = 48_000.;
-
-        let test_case = |interval,
-                         assert_position_secs,
-                         intervals_per_round,
-                         rounds_per_minute,
-                         interval_len_seconds,
-                         sample_rate| {
-            let interval_len_samples = interval_len_seconds * sample_rate;
-            let mut dummy_player = DummyPlayer::new(calc_tempo_from_position_interval(
-                interval,
-                intervals_per_round,
-                rounds_per_minute,
-                interval_len_samples,
-                sample_rate,
-            ));
-
-            dummy_player.process(interval_len_samples, SAMPLE_RATE);
-
-            assert_eq!(dummy_player.position_seconds, assert_position_secs);
-        };
-
-        test_case(
-            INTERVALS_PER_ROUND * ROUNDS_PER_MINUTE,
-            60.0,
-            INTERVALS_PER_ROUND,
-            ROUNDS_PER_MINUTE,
-            60.0,
-            SAMPLE_RATE,
-        );
-        test_case(
-            INTERVALS_PER_ROUND * ROUNDS_PER_MINUTE / 60., // Intervals per second for tempo one
-            1.0,
-            INTERVALS_PER_ROUND,
-            ROUNDS_PER_MINUTE,
-            1.0,
-            SAMPLE_RATE,
-        );
-        test_case(
-            ((INTERVALS_PER_ROUND * ROUNDS_PER_MINUTE) / 60.0) * 12., // Intervals per 12 seconds for tempo one
-            12.0,
-            INTERVALS_PER_ROUND,
-            ROUNDS_PER_MINUTE,
-            12.0,
-            SAMPLE_RATE,
-        );
-        test_case(
-            ((INTERVALS_PER_ROUND * ROUNDS_PER_MINUTE) / 60.0) * 6., // Intervals per 6 seconds for tempo one
-            6.0,
-            INTERVALS_PER_ROUND,
-            ROUNDS_PER_MINUTE,
-            12.0,
             SAMPLE_RATE,
         );
     }

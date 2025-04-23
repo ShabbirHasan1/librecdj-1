@@ -3,7 +3,7 @@ use std::{convert::Into, ops::Neg};
 use crate::{
     calculate::{
         calc_angle_per_second_for_tempo_one, calc_interval_per_second_for_tempo_one,
-        calc_seconds_to_samples, calc_tempo_from_position_interval,
+        calc_seconds_to_samples,
     },
     filter::LowPass,
 };
@@ -198,13 +198,14 @@ impl Jogwheel {
     }
 
     pub fn calculate_tempo(&self, interval: i32, start_tempo: f32, chunk_samples: f32) -> f32 {
-        calc_tempo_from_position_interval(
-            interval as f64,
-            self.rpm as f64,
-            self.intervals_per_round as f64,
-            chunk_samples as f64,
-            self.sample_rate as f64,
-        ) as f32
+        todo!()
+        // calc_tempo_from_position_interval(
+        //     interval as f64,
+        //     self.rpm as f64,
+        //     self.intervals_per_round as f64,
+        //     chunk_samples as f64,
+        //     self.sample_rate as f64,
+        // ) as f32
     }
 }
 
