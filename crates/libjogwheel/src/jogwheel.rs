@@ -3,7 +3,7 @@ use std::{convert::Into, ops::Neg};
 use crate::{
     calculate::{
         calc_angle_per_second_for_tempo_one, calc_interval_per_second_for_tempo_one,
-        calc_seconds_to_samples,
+        calc_seconds_to_samples, calc_tempo,
     },
     filter::LowPass,
 };
@@ -198,14 +198,14 @@ impl Jogwheel {
     }
 
     pub fn calculate_tempo(&self, interval: i32, start_tempo: f32, chunk_samples: f32) -> f32 {
-        todo!()
-        // calc_tempo_from_position_interval(
-        //     interval as f64,
-        //     self.rpm as f64,
-        //     self.intervals_per_round as f64,
-        //     chunk_samples as f64,
-        //     self.sample_rate as f64,
-        // ) as f32
+        calc_tempo(
+            interval as f64,
+            start_tempo as f64,
+            self.rpm as f64,
+            self.intervals_per_round as f64,
+            chunk_samples as f64,
+            self.sample_rate as f64,
+        ) as f32
     }
 }
 
@@ -253,9 +253,11 @@ mod tests {
         let mut dummy_player = DummyPlayer::new(0.0);
         let mut jogwheel = Jogwheel::new(INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE);
         jogwheel.set_sample_rate(SAMPLE_RATE_OUT);
-        jogwheel.interval(12, 12);
-        jogwheel.interval(14, 12);
-        jogwheel.interval(16, 12);
+        jogwheel.interval(12, 1);
+        jogwheel.interval(14, 2);
+        jogwheel.interval(16, 3);
+        jogwheel.interval(18, 2);
+        jogwheel.interval(19, 1);
 
         let frame_size = 48_000;
         jogwheel.check(frame_size).expect("Should be ok");

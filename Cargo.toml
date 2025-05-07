@@ -81,6 +81,9 @@ anyhow = "1.0"
 # Oklab color space conversion routines
 oklab = "1.1"
 
+# Assertions for approximate float comparison
+approx = "0.5.1"
+
 # Non Realtime safe channel
 crossbeam = "0.8.1"
 
