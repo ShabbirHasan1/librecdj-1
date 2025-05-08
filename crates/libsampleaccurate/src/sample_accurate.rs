@@ -202,7 +202,7 @@ mod tests {
     use test_log::test;
 
     #[test]
-    fn check_sample_accurate() {
+    fn test_sample_accurate() {
         let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
         let mut command_queue: VecDeque<(RelativeSampleTime, i64)> = VecDeque::with_capacity(8);
 

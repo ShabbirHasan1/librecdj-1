@@ -267,7 +267,7 @@ mod tests {
     use super::TimedParameter;
 
     #[test]
-    pub fn check_timed_parameter() {
+    pub fn test_timed_parameter() {
         let mut p = TimedParameter::<f32, 8>::new(0.0);
 
         p.insert_line(0..12, 0.0..=1.0);
@@ -284,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    pub fn check_timed_parameter_bug_no1() {
+    pub fn test_timed_parameter_bug_no1() {
         let mut p = TimedParameter::<_, 8>::new(0.0);
         p.insert_point(23, 1.0);
         p.advance_until(100);
@@ -292,7 +292,7 @@ mod tests {
         assert_eq!(p.value_at(200), 1.0);
     }
     #[test]
-    fn check_sample_accurate_timed_parameter() {
+    fn test_sample_accurate_timed_parameter() {
         // Case 1
         let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
         parameter_a.insert_point(1, 0.0);
@@ -377,7 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn check_sample_accurate_next_time_after_timed_parameter() {
+    fn test_sample_accurate_next_time_after_timed_parameter() {
         let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);
@@ -389,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn check_sample_accurate_iterator_timed_parameter() {
+    fn test_sample_accurate_iterator_timed_parameter() {
         let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);

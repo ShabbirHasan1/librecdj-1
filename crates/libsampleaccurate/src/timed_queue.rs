@@ -126,7 +126,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use test_log::test;
     #[test]
-    fn check_sample_accurate_next_time_after_timed_queue() {
+    fn test_sample_accurate_next_time_after_timed_queue() {
         let mut command_queue: TimedQueue<i64> = TimedQueue::with_capacity(8);
         command_queue.push_back((4.into(), 24));
         command_queue.push_back((12.into(), 42));
@@ -137,7 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn check_sample_accurate_advance_until_timed_queue() {
+    fn test_sample_accurate_advance_until_timed_queue() {
         let mut command_queue: TimedQueue<i64> = TimedQueue::with_capacity(8);
         command_queue.push_back((4.into(), 24));
         command_queue.push_back((12.into(), 42));
@@ -147,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn check_sample_accurate_iterator_timed_queue() {
+    fn test_sample_accurate_iterator_timed_queue() {
         let mut command_queue: TimedQueue<i64> = TimedQueue::with_capacity(8);
         command_queue.push_back((4.into(), 24));
         command_queue.push_back((12.into(), 42));
@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn check_sample_accurate_iterator_zip_automatable_parameter_timed_queue() {
+    fn test_sample_accurate_iterator_zip_automatable_parameter_timed_queue() {
         let mut parameter_a: TimedParameter<f32, 8> = TimedParameter::new_empty();
         parameter_a.insert_point(1, 0.0);
         parameter_a.insert_point(4, 42.0);

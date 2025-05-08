@@ -310,7 +310,7 @@ mod tests {
     use super::*;
 
     #[test]
-    pub fn check_basic_keyboard_mapping() {
+    pub fn test_basic_keyboard_mapping() {
         let kbd = KeyboardBindings::load_from_str(
             r#"
                 (

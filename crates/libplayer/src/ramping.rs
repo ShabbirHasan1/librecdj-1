@@ -33,7 +33,7 @@ mod test {
     use test_log::test;
 
     #[test]
-    fn check_ramp() {
+    fn test_ramp() {
         let mut buffer = vec![1.0; 8];
         ramp(0.0, 1.0, &mut buffer);
 
@@ -58,7 +58,7 @@ mod test {
     }
 
     #[test]
-    fn check_ramping() {
+    fn test_ramping() {
         let mut buffer = vec![1.0; 8];
         Ramping::Up.apply(&mut buffer);
 

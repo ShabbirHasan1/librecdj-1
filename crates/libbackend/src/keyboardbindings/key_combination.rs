@@ -105,7 +105,7 @@ impl std::fmt::Display for KeyFromStrError {
 mod tests {
     use super::*;
     #[test]
-    fn check_key_combination_from_string() {
+    fn test_key_combination_from_string() {
         macro_rules! test_case {
             ($s: tt, $expect: expr) => {
                 assert_eq!(LCDJKeyCombination::try_from($s.to_string()), Ok($expect));
@@ -128,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn check_multiple_key_combination_from_string() {
+    fn test_multiple_key_combination_from_string() {
         macro_rules! test_case {
             ($s: tt, $expect: expr) => {
                 assert_eq!(

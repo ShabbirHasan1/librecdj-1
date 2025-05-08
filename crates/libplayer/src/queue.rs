@@ -63,7 +63,7 @@ mod test {
     use crate::queue::Queue;
     use assert_no_alloc::*;
     #[test]
-    fn check_queue() {
+    fn test_queue() {
         let mut queue: Queue<f32, 16> = Queue::new();
         assert_no_alloc(|| {
             assert_eq!(queue.queue.len(), 16);

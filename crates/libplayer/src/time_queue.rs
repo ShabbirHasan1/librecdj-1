@@ -324,7 +324,7 @@ mod tests {
     static A: AllocDisabler = AllocDisabler;
 
     #[test]
-    fn check_time_queue() {
+    fn test_time_queue() {
         let mut queue = TimeQueue::new(7);
 
         #[derive(Debug, PartialEq, Eq, Copy, Clone)]
