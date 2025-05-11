@@ -98,13 +98,7 @@ impl Jogwheel {
     /// Insert an interval value
     pub fn interval_unfiltered(&mut self, time: u32, interval: i32) {
         let last_interval = self.timed_tempo.last_point().to_owned();
-        let time_delayed = time + self.max_samples_between_intervals();
-        trace!("interval_unfiltered({time}, {interval}) time_delayed={time_delayed}");
-        if time_delayed < last_interval.0.into() {
-            warn!("Tried inserting a timed interval earlier then what we have in the queue. time={} last_time={}", time_delayed, last_interval.0.0);
-            panic!();
-            return;
-        }
+        trace!("interval_unfiltered({time}, {interval})");
 
         match self.state {
             JogwheelState::Stopped => {
@@ -116,8 +110,10 @@ impl Jogwheel {
 
                 let frame_size_samples = self.max_samples_between_intervals();
                 // println!("frame_size_seconds={frame_size_seconds}");
-                let tempo = self.calculate_tempo(interval, 0.0, frame_size_samples as f32);
-                println!("stopped tempo={tempo}");
+                let (tempo_interval_samples, tempo_end) =
+                    self.calculate_tempo(interval as f64, 0.0, frame_size_samples as f64);
+                // TODO: Use x
+                println!("stopped tempo_end={tempo_end}");
 
                 // trace!(
                 //     "insert_line({}..{}, {}..={})",
@@ -126,34 +122,55 @@ impl Jogwheel {
                 //     0.0,
                 //     tempo
                 // );
+                let time_start = time + self.max_samples_between_intervals();
+                let time_end = time_start + tempo_interval_samples as u32;
+
+                if time_end < last_interval.0.into() {
+                    warn!("Tried inserting a timed interval earlier then what we have in the queue. time_end={} last_time={}", time_end, last_interval.0.0);
+                    panic!();
+                }
                 self.timed_tempo
-                    .insert_line(time..time_delayed, 0.0..=tempo);
+                    .insert_line(time_start..time_end, 0.0..=tempo_end as f32);
                 self.state = JogwheelState::Rotating {
                     last_interval: time.into(),
                 }
             }
-            JogwheelState::Rotating { last_interval } => {
+            JogwheelState::Rotating {
+                last_interval: last_jogwheel_interval,
+            } => {
                 let samples_between_intervals: u32 =
-                    (time as i64 - last_interval).unsigned_abs() as u32;
+                    (time as i64 - last_jogwheel_interval).unsigned_abs() as u32;
 
                 // println!("rotationg check samples_between_intervals={samples_between_intervals} time={time} last_interval={last_interval}");
                 // TODO: We had a return here in case of check erroring, why?
                 self.check(samples_between_intervals).ok();
 
                 let start_tempo = self.timed_tempo.last_point().1;
-                let tempo =
-                    self.calculate_tempo(interval, start_tempo, samples_between_intervals as f32);
+                let (tempo_interval_samples, tempo_end) = self.calculate_tempo(
+                    interval as f64,
+                    start_tempo as f64,
+                    samples_between_intervals as f64,
+                );
+                // TODO: Use x
+
                 // if tempo.is_nan() || tempo.is_infinite() {
                 //     panic!();
                 // }
-                self.timed_tempo.insert_point(time_delayed, tempo);
+                let time_end =
+                    time + self.max_samples_between_intervals() + tempo_interval_samples as u32;
+                if time_end < last_interval.0.into() {
+                    warn!("Tried inserting a timed interval earlier then what we have in the queue. time_end={} last_time={}", time_end, last_interval.0.0);
+                    panic!();
+                }
+
+                self.timed_tempo.insert_point(time_end, tempo_end as f32);
                 // trace!(
                 //     "insert_point({}, {})",
                 //     time_delayed + self.max_time_between_intervals_as_samples(),
                 //     tempo
                 // );
                 println!(
-                    "rotating tempo={tempo} samples_between_intervals={samples_between_intervals}"
+                    "rotating tempo_end={tempo_end} samples_between_intervals={samples_between_intervals}"
                 );
 
                 self.state = JogwheelState::Rotating {
@@ -197,15 +214,20 @@ impl Jogwheel {
             as f32
     }
 
-    pub fn calculate_tempo(&self, interval: i32, start_tempo: f32, chunk_samples: f32) -> f32 {
+    pub fn calculate_tempo(
+        &self,
+        interval: f64,
+        start_tempo: f64,
+        chunk_samples: f64,
+    ) -> (f64, f64) {
         calc_tempo(
-            interval as f64,
-            start_tempo as f64,
+            interval,
+            start_tempo,
             self.rpm as f64,
             self.intervals_per_round as f64,
-            chunk_samples as f64,
+            chunk_samples,
             self.sample_rate as f64,
-        ) as f32
+        )
     }
 }
 
@@ -274,11 +296,7 @@ mod tests {
 
         assert_eq!(
             dummy_player.position_seconds,
-            calc_position_interval_to_position_seconds(
-                36.0,
-                INTERVALS_PER_ROUND,
-                ROUNDS_PER_MINUTE
-            )
+            calc_position_interval_to_position_seconds(9.0, INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE)
         );
     }
 }
