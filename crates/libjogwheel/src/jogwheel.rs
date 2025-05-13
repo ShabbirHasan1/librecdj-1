@@ -12,7 +12,7 @@ use libsampleaccurate::{
     timed_parameter::{TimedParameter, TimedParameterTrait},
     units::RelativeSampleTime,
 };
-use tracing::{trace, warn};
+use tracing::{error, trace, warn};
 
 const FILTER_DECAY: f64 = 0.8;
 const TIMED_PARAMETER_SIZE: usize = 8;
@@ -122,7 +122,7 @@ impl Jogwheel {
                 //     0.0,
                 //     tempo
                 // );
-                let time_start = time + self.max_samples_between_intervals();
+                let time_start = self.max_samples_between_intervals();
                 let time_end = time_start + tempo_interval_samples as u32;
 
                 if time_end < last_interval.0.into() {
@@ -145,10 +145,10 @@ impl Jogwheel {
                 // TODO: We had a return here in case of check erroring, why?
                 self.check(samples_between_intervals).ok();
 
-                let start_tempo = self.timed_tempo.last_point().1;
+                let (time_start, start_tempo) = self.timed_tempo.last_point();
                 let (tempo_interval_samples, tempo_end) = self.calculate_tempo(
                     interval as f64,
-                    start_tempo as f64,
+                    *start_tempo as f64,
                     samples_between_intervals as f64,
                 );
                 // TODO: Use x
@@ -156,10 +156,9 @@ impl Jogwheel {
                 // if tempo.is_nan() || tempo.is_infinite() {
                 //     panic!();
                 // }
-                let time_end =
-                    time + self.max_samples_between_intervals() + tempo_interval_samples as u32;
+                let time_end = *time_start + RelativeSampleTime(tempo_interval_samples as usize);
                 if time_end < last_interval.0.into() {
-                    warn!("Tried inserting a timed interval earlier then what we have in the queue. time_end={} last_time={}", time_end, last_interval.0.0);
+                    error!("Tried inserting a timed interval earlier then what we have in the queue. time_end={} last_time={}", time_end, last_interval.0.0);
                     panic!();
                 }
 

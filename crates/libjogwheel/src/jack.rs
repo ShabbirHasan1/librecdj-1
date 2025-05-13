@@ -6,7 +6,7 @@ use libsampleaccurate::{
     timed_parameter::TimedParameterTrait,
 };
 use rtrb::{Consumer, Producer};
-use tracing::{debug, info};
+use tracing::{debug, info, trace};
 
 use crate::{
     dummy_player::DummyPlayer, jogwheel::Jogwheel, INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE,
@@ -101,6 +101,7 @@ impl JackProcessHandler {
 
 impl jack::ProcessHandler for JackProcessHandler {
     fn process(&mut self, client: &jack::Client, ps: &jack::ProcessScope) -> jack::Control {
+        trace!("--- new frame ---");
         //assert_no_alloc::assert_no_alloc(|| {
 
         let sample_rate_out = client.sample_rate();
