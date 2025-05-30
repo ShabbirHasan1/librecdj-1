@@ -8,6 +8,8 @@
 - library: fix normal files being rendered in only one column
 - fix waveform overview
 - Add deck indicator
+- Improve error reporting
+- Improve error reporting when we can't connect to JACK server
 
 ### libbackend
 - keybindings: Fix in en_US that Shift + m and Shift + n were not working properly

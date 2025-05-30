@@ -416,12 +416,6 @@ impl Backend {
         // for now
         'handle_by_keybinding: {
             match key.combination() {
-                LCDJKeyCombination::Single(LCDJKeyCode::F(10)) if key.is_press() => {
-                    self.state.screen = match self.state.screen {
-                        Screen::Log => Screen::Main,
-                        _ => Screen::Log,
-                    }
-                }
                 LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
                     if self.state.popup.is_none() {
                         self.state.popup = Some(PopupState::MainMenu(MainMenuState::default()));
