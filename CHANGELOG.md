@@ -1,6 +1,11 @@
 # CHANGELOG
 
 ## Unreleased
+## v0.5.0 -- 30.05.2025
+
+This release was all about the transition from tui to gui. 
+The feature set and aesthetics are the same. This helped in
+having a clear & minimal reachable goal .
 
 ### GUI
 - Implement popups
