@@ -207,8 +207,8 @@ impl egui::Widget for Popup<'_> {
                                 draw_menu_item("j", tx::JUMP_TO_SECTION, *COLOR_ROW_A);
                                 draw_menu_item("m", tx::MOVE_TO_SECTION, *COLOR_ROW_B);
                                 draw_menu_item("e", tx::EDIT_METADATA, *COLOR_ROW_A);
-                                draw_menu_item("q", tx::QUIT, *COLOR_ROW_A);
-                                draw_menu_item("ESC", tx::CANCEL, *COLOR_ROW_B);
+                                draw_menu_item("q", tx::QUIT, *COLOR_ROW_B);
+                                draw_menu_item("ESC", tx::CANCEL, *COLOR_ROW_A);
                             }
                             PopupState::MoveToM3USection(move_to_section_state) => {
                                 Popup::draw_vlist(ui, &move_to_section_state.vlist, |item| {
@@ -227,13 +227,13 @@ impl egui::Widget for Popup<'_> {
                                     key: &MetadataKey,
                                     background: Color32
                                 ) {
+                                    ui.fill(None, None, background);
                                     let row_height = ui.row_height();
                                     egui::Frame {
                                         inner_margin: INNER_MARGIN.into(),
                                         ..Default::default()
                                     }
                                     .show(ui, |ui| {
-                                        ui.fill(None, None, background);
                                         let available_width = ui.available_width() - 2. * INNER_MARGIN;
                                         let label_width = available_width * 0.33;
                                         let value_width = available_width * 0.66;
