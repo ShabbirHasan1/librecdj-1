@@ -42,7 +42,7 @@ Current screen design for future gui version:<br>
 - Denon SC2000
 
 ## How to run
-Make sure you have pipewire/jack installed and a rust compiler. Also i recommend using kitty as a terminal (or any terminal supporting key release events).
+Make sure you have pipewire/jack installed and a rust compiler.
 
 ```
 - git clone the repo
@@ -63,7 +63,7 @@ Make sure you have pipewire/jack installed and a rust compiler. Also i recommend
 - `n m , . /`- => Jump x beats forward
 - `N M < > ?` => Jump x beats backwards
 - `Space` => Switch waveform zoom
-- `F10` => Debug logs
+- `F11` => Toggle fullscreen
 
 To quit the program first press `Esc`, then `q`.
 
