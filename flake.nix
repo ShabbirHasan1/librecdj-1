@@ -55,9 +55,10 @@
             ];
             buildInputs = buildDependencies ++ packageDependencies;
             postFixup = ''
-              patchelf $out/bin/gui \
+              mv $out/bin/gui $out/bin/librecdj
+              patchelf $out/bin/librecdj \
                 --add-rpath ${pkgs.lib.makeLibraryPath packageDependencies}
-              wrapProgram $out/bin/gui \
+              wrapProgram $out/bin/librecdj \
                 --prefix LD_PRELOAD ${pkgs.lib.makeLibraryPath packageDependencies}
             '';
 
