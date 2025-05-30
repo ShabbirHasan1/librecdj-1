@@ -207,8 +207,8 @@ impl egui::Widget for Popup<'_> {
                                 draw_menu_item("j", tx::JUMP_TO_SECTION, *COLOR_ROW_A);
                                 draw_menu_item("m", tx::MOVE_TO_SECTION, *COLOR_ROW_B);
                                 draw_menu_item("e", tx::EDIT_METADATA, *COLOR_ROW_A);
-                                draw_menu_item("q", tx::QUIT, *COLOR_ROW_A);
-                                draw_menu_item("ESC", tx::CANCEL, *COLOR_ROW_B);
+                                draw_menu_item("q", tx::QUIT, *COLOR_ROW_B);
+                                draw_menu_item("ESC", tx::CANCEL, *COLOR_ROW_A);
                             }
                             PopupState::MoveToM3USection(move_to_section_state) => {
                                 Popup::draw_vlist(ui, &move_to_section_state.vlist, |item| {
@@ -227,13 +227,13 @@ impl egui::Widget for Popup<'_> {
                                     key: &MetadataKey,
                                     background: Color32
                                 ) {
+                                    ui.fill(None, None, background);
                                     let row_height = ui.row_height();
                                     egui::Frame {
                                         inner_margin: INNER_MARGIN.into(),
                                         ..Default::default()
                                     }
                                     .show(ui, |ui| {
-                                        ui.fill(None, None, background);
                                         let available_width = ui.available_width() - 2. * INNER_MARGIN;
                                         let label_width = available_width * 0.33;
                                         let value_width = available_width * 0.66;
@@ -294,22 +294,18 @@ impl egui::Widget for Popup<'_> {
                                                             let desired_inner_size = vec2(ui.available_width(), row_height * 2.);
                                                             let visible_range = 0.0..=desired_inner_size.x;
 
-                                                            let cursor_scroll_offset = value_width / 2.;
-                                                            let offset_x = if !visible_range.contains(&(cursor_pos + cursor_scroll_offset)) {
-                                                                let max_offset_x = visible_range.end(); 
-                                                                if cursor_pos < *visible_range.start() {
-                                                                    cursor_pos
-                                                                } else {
-                                                                    cursor_pos - desired_inner_size.x + cursor_scroll_offset
-                                                                }.min(*max_offset_x)
-                                                            } else {0.0};
-                                                            if *key == MetadataKey::Comment {
-                                                                println!("galley_pos={galley_pos:?}");
-                                                                println!("cursor_pos={cursor_pos:?}");
-                                                                println!("visible_range={visible_range:?}");
-                                                                println!("offset_x={offset_x}");
-                                                            
-                                                            }
+                                                            let offset_x = if galley.size().x > desired_inner_size.x {
+                                                                let cursor_scroll_offset = value_width / 2.;
+                                                                if !visible_range.contains(&(cursor_pos + cursor_scroll_offset)) {
+                                                                    let max_offset_x = galley.size().x - desired_inner_size.x; 
+                                                                    if cursor_pos < *visible_range.start() {
+                                                                        cursor_pos
+                                                                    } else {
+                                                                        cursor_pos - desired_inner_size.x + cursor_scroll_offset
+                                                                    }.min(max_offset_x)
+                                                                } else {0.0}
+                                                                
+                                                            } else { 0.0 };
 
                                                             galley_pos -= vec2(offset_x, 0.0);
                                                             let primary_cursor_rect = cursor_rect(
