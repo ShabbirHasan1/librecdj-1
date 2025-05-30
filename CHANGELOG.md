@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.5.1 -- 30.05.2025
+
 ### nix
 - Fix nix output being bin/gui instead of bin/librecdj
 
