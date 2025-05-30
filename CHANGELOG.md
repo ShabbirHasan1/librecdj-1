@@ -1,6 +1,7 @@
 # CHANGELOG
 
 ## Unreleased
+
 ## v0.5.0 -- 30.05.2025
 
 This release was all about the transition from tui to gui. 
