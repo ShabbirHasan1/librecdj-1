@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### General
+- readme now shows a screenshot of the gui version
+
+### Backend
+- jack: improve error message if we can't connect to JACK
+
+
 ## v0.5.1 -- 30.05.2025
 
 ### nix
