@@ -3,11 +3,9 @@ cargo-features = ["profile-rustflags"]
 
 [workspace]
 resolver = "2"
-default-members =  ["crates/librecdj"]
+default-members =  ["crates/gui"]
 members = [
 	"crates/libplayer",
-	"crates/librecdj",
-	"crates/tui-playground",
 	"crates/waveform",
 	"crates/libmetadata",
 	"crates/libbackend",
