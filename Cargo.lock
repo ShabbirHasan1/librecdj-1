@@ -1637,7 +1637,7 @@ dependencies = [
 
 [[package]]
 name = "gui"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1996,7 +1996,7 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
 name = "libbackend"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "assert_no_alloc",
  "better-panic",
@@ -2073,7 +2073,7 @@ checksum = "8355be11b20d696c8f18f6cc018c4e372165b1fa8126cef092399c9951984ffa"
 
 [[package]]
 name = "libmetadata"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "libkeynotation",
  "lofty 0.20.1",
@@ -2082,7 +2082,7 @@ dependencies = [
 
 [[package]]
 name = "libplayer"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "assert_no_alloc",
  "chrono",
@@ -2112,7 +2112,7 @@ dependencies = [
 
 [[package]]
 name = "libscratchengine"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "eframe",
  "jack",
@@ -3946,7 +3946,7 @@ dependencies = [
 
 [[package]]
 name = "waveform"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "biquad",
  "libm 0.2.11",
