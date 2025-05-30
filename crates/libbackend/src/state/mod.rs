@@ -124,7 +124,6 @@ impl Deck {
 pub enum Screen {
     #[default]
     Main,
-    Log,
     Exit,
 }
 

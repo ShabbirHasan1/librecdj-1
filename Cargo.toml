@@ -74,6 +74,9 @@ log = "0.4.17"
 # Macros for error types
 thiserror = "1.0.61"
 
+# Error handling in applications
+anyhow = "1.0"
+
 
 
 # Non Realtime safe channel

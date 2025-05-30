@@ -208,6 +208,19 @@ impl jack::ProcessHandler for JackProcessHandler {
     }
 }
 
+#[derive(thiserror::Error, Debug)]
+pub enum JackBackendError {
+    #[error(
+        r#"Failed connecting to JACK. If you use JACK,
+make sure the server is running. If you use PipeWire, make sure
+you have pipewire-jack installed and try running me with
+`pw-jack librecdj`"#
+    )]
+    CouldNotConnectToJack(#[source] jack::Error),
+    #[error("JACK error")]
+    OtherJACK(#[source] jack::Error),
+}
+
 /// JackBackend initializes a new JACK client, creates and connects its ports,
 /// and tells JACK to start processing.
 pub struct JackBackend {
@@ -215,9 +228,10 @@ pub struct JackBackend {
 }
 
 impl JackBackend {
-    pub fn new(audio_engine: audio_engine::AudioEngine) -> JackBackend {
+    pub fn new(audio_engine: audio_engine::AudioEngine) -> Result<JackBackend, JackBackendError> {
         let (jack_client, _status) =
-            jack::Client::new("librecdj", jack::ClientOptions::NO_START_SERVER).unwrap();
+            jack::Client::new("librecdj", jack::ClientOptions::NO_START_SERVER)
+                .map_err(JackBackendError::CouldNotConnectToJack)?;
 
         macro_rules! register_port_audio_out {
             ($name:expr) => {
@@ -254,12 +268,14 @@ impl JackBackend {
             ports_midi_in,
             ports_midi_out,
         );
-        let async_client = jack_client.activate_async((), process_handler).unwrap();
+        let async_client = jack_client
+            .activate_async((), process_handler)
+            .map_err(JackBackendError::OtherJACK)?;
         // activate_async consumes the client but it is still needed below.
 
-        JackBackend {
+        Ok(JackBackend {
             _async_client: async_client,
-        }
+        })
     }
 }
 

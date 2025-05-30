@@ -52,16 +52,15 @@ fn setup_fonts(ctx: &egui::Context) {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        mut backend: Backend,
+        mut jack_backend: JackBackend,
+    ) -> Result<Self, anyhow::Error> {
         // Customize egui here with cc.egui_ctx.set_fonts and cc.egui_ctx.set_visuals.
         // Restore app state using cc.storage (requires the "persistence" feature).
         // Use the cc.gl (a glow::Context) to create graphics shaders and buffers that you can use
         // for e.g. egui::PaintCallback.
-        let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToGUIMessage>::new(2048);
-        let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<AudioEngineCommand>::new(2048);
-        let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
-        let jack_backend = JackBackend::new(audio_engine);
-        let mut backend = Backend::new(from_audio_rx, to_audio_tx);
         backend
             .library
             .set_ui_height_arc(Some(SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS.clone()));
@@ -82,10 +81,10 @@ impl App {
             ..Default::default()
         });
 
-        Self {
+        Ok(Self {
             backend,
             jack_backend,
-        }
+        })
     }
 }
 
@@ -121,7 +120,6 @@ impl eframe::App for App {
                     ctx.request_repaint();
                 });
             }
-            libbackend::state::Screen::Log => todo!(),
             libbackend::state::Screen::Exit => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
