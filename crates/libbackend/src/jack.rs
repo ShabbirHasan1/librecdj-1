@@ -211,10 +211,12 @@ impl jack::ProcessHandler for JackProcessHandler {
 #[derive(thiserror::Error, Debug)]
 pub enum JackBackendError {
     #[error(
-        r#"Failed connecting to JACK. If you use JACK,
-make sure the server is running. If you use PipeWire, make sure
-you have pipewire-jack installed and try running me with
-`pw-jack librecdj`"#
+        r#"Connection to JACK failed.
+If you use:
+a) JACK, make sure the server is running.
+b) PipeWire, make sure that you have `pipewire-jack` installed and
+   try running me with `pw-jack librecdj`.
+c) None of them, sorry that's currently not supported :/"#
     )]
     CouldNotConnectToJack(#[source] jack::Error),
     #[error("JACK error")]
