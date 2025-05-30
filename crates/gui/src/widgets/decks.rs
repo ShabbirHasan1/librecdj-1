@@ -145,7 +145,8 @@ impl<'a> DeckWidget<'a> {
             });
             ui.add_space(WIDTH_INDICATOR);
 
-            const WAVEFORM_MARGIN_TOP_BOTTOM: i8 = 10;
+            #[allow(non_snake_case)]
+            let WAVEFORM_MARGIN_TOP_BOTTOM: i8 = ui.row_height() as i8;
             Frame::new()
                 .inner_margin(Margin::symmetric(0, WAVEFORM_MARGIN_TOP_BOTTOM))
                 .show(ui, |ui| {

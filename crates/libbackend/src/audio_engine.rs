@@ -49,7 +49,7 @@ impl From<LibraryCommand> for AudioEngineCommand {
 pub enum GuiToAudioEngineMessage {}
 
 #[derive(Debug)]
-pub enum AudioEngineToGUIMessage {
+pub enum AudioEngineToBackendMessage {
     PlayerStates([PlayerState; 4]),
     Waveform(usize, Waveform),
     LibraryCommand(LibraryCommand),
@@ -78,7 +78,7 @@ pub struct AudioEngine {
     /// In case [`AudioEngine::process`] got never called, the value is 0
     frame_size: usize,
 
-    pub to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
+    pub to_gui_tx: rtrb::Producer<AudioEngineToBackendMessage>,
     from_gui_rx: rtrb::Consumer<AudioEngineCommand>,
 
     send_job: rtrb::Producer<Job>,
@@ -90,7 +90,7 @@ pub struct AudioEngine {
 
 impl AudioEngine {
     pub fn new(
-        to_gui_tx: rtrb::Producer<AudioEngineToGUIMessage>,
+        to_gui_tx: rtrb::Producer<AudioEngineToBackendMessage>,
         from_gui_rx: rtrb::Consumer<AudioEngineCommand>,
     ) -> AudioEngine {
         let decks = [Player::new(), Player::new(), Player::new(), Player::new()];
@@ -159,11 +159,11 @@ impl AudioEngine {
 
             AudioEngineCommand::Library(library_action) => self
                 .to_gui_tx
-                .push(AudioEngineToGUIMessage::LibraryCommand(library_action))
+                .push(AudioEngineToBackendMessage::LibraryCommand(library_action))
                 .expect("channel full"),
             AudioEngineCommand::Backend(backend_action) => self
                 .to_gui_tx
-                .push(AudioEngineToGUIMessage::BackendCommand(backend_action))
+                .push(AudioEngineToBackendMessage::BackendCommand(backend_action))
                 .expect("channel full"),
             AudioEngineCommand::AllDecks { time, command } => self
                 .decks
@@ -286,14 +286,14 @@ impl AudioEngine {
             match job_result {
                 JobResult::Waveform(deck_index, waveform) => {
                     self.to_gui_tx
-                        .push(AudioEngineToGUIMessage::Waveform(deck_index, waveform))
+                        .push(AudioEngineToBackendMessage::Waveform(deck_index, waveform))
                         .ok();
                 }
             }
         }
 
         self.to_gui_tx
-            .push(AudioEngineToGUIMessage::PlayerStates(states))
+            .push(AudioEngineToBackendMessage::PlayerStates(states))
             .ok();
     }
 

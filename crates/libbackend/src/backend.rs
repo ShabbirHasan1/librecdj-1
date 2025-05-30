@@ -1,3 +1,4 @@
+use crossbeam::channel::{Receiver, Sender};
 use libplayer::{
     BeatPosition, Conditional, LoopKind, LoopSize, PlayerCommand, PlayerStateMetadata, Position,
     TempoKind, Unit,
@@ -13,10 +14,9 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
-use tracing::Instrument;
 
 use crate::{
-    audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
+    audio_engine::{AudioEngineCommand, AudioEngineToBackendMessage},
     command::Command,
     keyboardbindings::{
         key_event::LCDJKeyEvent, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination,
@@ -47,13 +47,12 @@ pub enum BackendCommand {
 /// Start and control the backend.
 /// This starts multiple threads including the audio thread.
 pub struct Backend {
+    /// This atomic is used to signal the shutdown phase
     stop: Arc<AtomicBool>,
-    to_audio_dispatcher_thread: JoinHandle<()>,
-    from_audio_dispatcher_thread: JoinHandle<()>,
-    pub to_audio_mpsc_tx: crossbeam::channel::Sender<AudioEngineCommand>,
-    from_audio_mpsc_rx: crossbeam::channel::Receiver<AudioEngineToGUIMessage>,
-    #[allow(dead_code)]
-    from_audio_mpsc_tx: crossbeam::channel::Sender<AudioEngineToGUIMessage>,
+    to_audio_engine_multiplxer_thread: JoinHandle<()>,
+    from_audio_engine_multiplexer_thread: JoinHandle<()>,
+    pub to_audio_engine_tx: Sender<AudioEngineCommand>,
+    from_audio_engine_rx: Receiver<AudioEngineToBackendMessage>,
     pub state: State,
     pub library: Library,
 
@@ -62,41 +61,22 @@ pub struct Backend {
 
 impl Backend {
     pub fn new(
-        mut from_audio_rx: Consumer<AudioEngineToGUIMessage>,
-        mut to_audio_tx: Producer<AudioEngineCommand>,
+        from_audio_rx: Consumer<AudioEngineToBackendMessage>,
+        to_audio_tx: Producer<AudioEngineCommand>,
     ) -> Self {
-        let (to_audio_mpsc_tx, to_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
-        let (from_audio_mpsc_tx, from_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
-
         let stop = Arc::new(AtomicBool::new(false));
 
-        let cloned_stop = stop.clone();
-        let to_audio_dispatcher_thread = std::thread::spawn(move || {
-            debug!("to_audio_dispatcher_thread started");
-            while !cloned_stop.load(Ordering::Relaxed) {
-                if let Ok(to_audio_message) = to_audio_mpsc_rx.recv() {
-                    to_audio_tx.push(to_audio_message).unwrap();
-                }
-            }
-            debug!("to_audio_dispatcher_thread stopped");
-        });
+        // Multiplex the rtrb channels
+        let (to_audio_engine_tx, to_audio_engine_multiplexer_thread) =
+            multiplex_rtrb_producer("to_audio_engine".into(), stop.clone(), to_audio_tx, 2048);
 
-        let cloned_stop = stop.clone();
-        let from_audio_mpsc_tx_clone = from_audio_mpsc_tx.clone();
-        let from_audio_dispatcher_thread = std::thread::spawn(move || {
-            debug!("from_audio_dispatcher_thread started");
-            while !cloned_stop.load(Ordering::Relaxed) {
-                if let Ok(message) = from_audio_rx.pop() {
-                    if let Err(err) = from_audio_mpsc_tx_clone.send(message) {
-                        debug!("channel `from_audio_mpsc_tx closed` with err={err}");
-                        break;
-                    };
-                } else {
-                    std::thread::sleep(FROM_AUDIO_RECV_LOOP_SLEEP);
-                }
-            }
-            debug!("from_audio_dispatcher_thread stopped");
-        });
+        let (from_audio_engine_rx, from_audio_engine_multiplexer_thread) = multiplex_rtrb_consumer(
+            "from_audio_engine".into(),
+            stop.clone(),
+            from_audio_rx,
+            20248,
+            FROM_AUDIO_RECV_LOOP_SLEEP,
+        );
 
         // Load keyboard bindings
         let keyboard_bindings = if let Some(config_dir) = dirs::config_dir() {
@@ -118,11 +98,10 @@ impl Backend {
 
         Self {
             stop,
-            to_audio_dispatcher_thread,
-            from_audio_dispatcher_thread,
-            to_audio_mpsc_tx,
-            from_audio_mpsc_rx,
-            from_audio_mpsc_tx,
+            to_audio_engine_multiplxer_thread: to_audio_engine_multiplexer_thread,
+            from_audio_engine_multiplexer_thread,
+            to_audio_engine_tx,
+            from_audio_engine_rx,
             state: State::default(),
             library: Library::new(),
             keyboard_bindings,
@@ -133,12 +112,12 @@ impl Backend {
         // trace!("Calculating state");
         let mut state_changed = false;
         // trace!("Processing messages from audio thread");
-        while let Ok(message) = self.from_audio_mpsc_rx.try_recv() {
+        while let Ok(message) = self.from_audio_engine_rx.try_recv() {
             state_changed = true;
             // debug!("message={message:?}");
 
             match message {
-                AudioEngineToGUIMessage::PlayerStates(player_states) =>
+                AudioEngineToBackendMessage::PlayerStates(player_states) =>
                 {
                     #[allow(clippy::needless_range_loop)]
                     for deck_index in 0..4 {
@@ -146,14 +125,14 @@ impl Backend {
                             player_states[deck_index].clone();
                     }
                 }
-                AudioEngineToGUIMessage::Waveform(deck_index, waveform) => {
+                AudioEngineToBackendMessage::Waveform(deck_index, waveform) => {
                     debug!("Received waveform for deck {}", deck_index);
                     self.state.decks[deck_index].waveform = Some(waveform);
                 }
-                AudioEngineToGUIMessage::LibraryCommand(library_action) => {
+                AudioEngineToBackendMessage::LibraryCommand(library_action) => {
                     self.library_command(library_action);
                 }
-                AudioEngineToGUIMessage::BackendCommand(backend_action) => {
+                AudioEngineToBackendMessage::BackendCommand(backend_action) => {
                     self.backend_command(backend_action);
                 }
             }
@@ -210,7 +189,6 @@ impl Backend {
         for i in 0..4 {
             let deck = &self.state.decks[i];
             let bpm = deck.player_state.bpm().unwrap_or(0.0);
-            let sample_rate = deck.player_state.initial_sample_rate();
             let playhead_secs = deck.player_state.playhead_secs().unwrap_or(0.0);
             self.state.beat[i].bpm = bpm;
             let cue_pos_secs = deck.player_state.cue_position_secs().unwrap_or(0.0);
@@ -281,7 +259,7 @@ impl Backend {
     }
 
     pub fn play_pause(&mut self, deck_index: usize) {
-        self.to_audio_mpsc_tx
+        self.to_audio_engine_tx
             .send(AudioEngineCommand::Deck {
                 index: deck_index,
                 time: 0,
@@ -291,7 +269,7 @@ impl Backend {
     }
 
     pub fn seek(&mut self, deck_index: usize, diff_seconds: f32) {
-        self.to_audio_mpsc_tx
+        self.to_audio_engine_tx
             .send(AudioEngineCommand::Deck {
                 index: deck_index,
                 time: 0,
@@ -301,7 +279,7 @@ impl Backend {
     }
     pub fn tempo(&mut self, deck_index: Option<usize>, value: f32) {
         if let Some(index) = deck_index {
-            self.to_audio_mpsc_tx
+            self.to_audio_engine_tx
                 .send(AudioEngineCommand::Deck {
                     index,
                     time: 0,
@@ -309,7 +287,7 @@ impl Backend {
                 })
                 .expect("GUI to audio channel full!");
         } else {
-            self.to_audio_mpsc_tx
+            self.to_audio_engine_tx
                 .send(AudioEngineCommand::AllDecks {
                     time: 0,
 
@@ -355,7 +333,7 @@ impl Backend {
                 self.state.decks[to].metadata = self.state.decks[from].metadata.clone();
                 self.state.decks[to].waveform = self.state.decks[from].waveform.clone();
                 if let Err(_err) = self
-                    .to_audio_mpsc_tx
+                    .to_audio_engine_tx
                     .send(AudioEngineCommand::CloneDeck { from, to })
                 {
                     error!("Gui to audio channel full!");
@@ -367,7 +345,7 @@ impl Backend {
     }
 
     pub fn audio_engine_command(&mut self, audio_engine_command: AudioEngineCommand) {
-        if let Err(_err) = self.to_audio_mpsc_tx.send(audio_engine_command) {
+        if let Err(_err) = self.to_audio_engine_tx.send(audio_engine_command) {
             error!("GUI to audio channel full!");
         };
     }
@@ -499,8 +477,8 @@ impl Backend {
     #[allow(unused)]
     pub fn stop(self) -> Result<(), Box<dyn Any + Send>> {
         self.stop.store(true, Ordering::Relaxed);
-        self.to_audio_dispatcher_thread.join()?;
-        self.from_audio_dispatcher_thread.join()?;
+        self.to_audio_engine_multiplxer_thread.join()?;
+        self.from_audio_engine_multiplexer_thread.join()?;
         Ok(())
     }
 
@@ -519,6 +497,73 @@ impl Backend {
 
 fn calculate_tempo_to_match_bpm(original_bpm: f32, target_bpm: f32) -> f32 {
     target_bpm / original_bpm
+}
+
+/// Little helper multiplexes a rtrb [`Producer`].
+/// This allows sending to a rtrb from multiple points/threads.
+/// Normally an [`rtrb`] channel only allows a One-to-One connection.
+fn multiplex_rtrb_producer<T>(
+    label: &str,
+    stop: Arc<AtomicBool>,
+    mut rtrb_tx: Producer<T>,
+    crossbeam_channel_size: usize,
+) -> (Sender<T>, JoinHandle<()>)
+where
+    T: Send + 'static,
+{
+    let (to_multiplexer_thread_tx, to_multiplexer_thread_rx) =
+        crossbeam::channel::bounded(crossbeam_channel_size);
+    let multiplexer_thread_join_handle = {
+        let label: String = label.into();
+        std::thread::spawn(move || {
+            debug!("rtrb multiplex thread started for label={label}");
+            while !stop.load(Ordering::Relaxed) {
+                if let Ok(message) = to_multiplexer_thread_rx.recv() {
+                    rtrb_tx.push(message).unwrap();
+                }
+            }
+            debug!("rtrb multiplex thread stopped for label={label}");
+        })
+    };
+    (to_multiplexer_thread_tx, multiplexer_thread_join_handle)
+}
+///
+/// Little helper that multiplexes a rtrb [`Consumer`].
+/// This allows sending to a rtrb from multiple points/threads.
+/// Normally an [`rtrb`] channel only allows a One-to-One connection.
+fn multiplex_rtrb_consumer<T>(
+    label: &str,
+    stop: Arc<AtomicBool>,
+    mut rtrb_tx: Consumer<T>,
+    crossbeam_channel_size: usize,
+    latency: Duration,
+) -> (Receiver<T>, JoinHandle<()>)
+where
+    T: Send + 'static,
+{
+    let (from_multiplexer_tx, from_multiplexer_rx) =
+        crossbeam::channel::bounded(crossbeam_channel_size);
+    let multiplexer_thread_join_handle = {
+        let stop = stop.clone();
+        let from_audio_mpsc_tx = from_multiplexer_tx.clone();
+        let label: String = label.into();
+        std::thread::spawn(move || {
+            debug!("rtrb multiplex thread started for label={label}");
+            while !stop.load(Ordering::Relaxed) {
+                if let Ok(message) = rtrb_tx.pop() {
+                    if let Err(err) = from_audio_mpsc_tx.send(message) {
+                        debug!("channel `from_audio_mpsc_tx closed` with err={err}");
+                        break;
+                    };
+                } else {
+                    std::thread::sleep(latency);
+                }
+            }
+            debug!("rtrb multiplex thread stopped for label={label}");
+        })
+    };
+
+    (from_multiplexer_rx, multiplexer_thread_join_handle)
 }
 
 #[cfg(test)]

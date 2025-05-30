@@ -11,7 +11,7 @@ use crate::{
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Spacing, Style, Vec2, Visuals};
 use libbackend::{
-    audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
+    audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToBackendMessage},
     backend::Backend,
     jack::JackBackend,
 };
@@ -57,7 +57,7 @@ impl App {
         // Restore app state using cc.storage (requires the "persistence" feature).
         // Use the cc.gl (a glow::Context) to create graphics shaders and buffers that you can use
         // for e.g. egui::PaintCallback.
-        let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToGUIMessage>::new(2048);
+        let (to_gui_tx, from_audio_rx) = rtrb::RingBuffer::<AudioEngineToBackendMessage>::new(2048);
         let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<AudioEngineCommand>::new(2048);
         let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
         let jack_backend = JackBackend::new(audio_engine);
