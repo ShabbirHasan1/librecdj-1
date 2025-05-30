@@ -1,17 +1,72 @@
 {
-  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable"; 
-  outputs = { self, nixpkgs }:
-    let
-      supportedSystems = [ "x86_64-linux" ];
-      forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
-      pkgsFor = nixpkgs.legacyPackages;
-    in {
-      packages = forAllSystems (system: {
-        default = pkgsFor.${system}.callPackage ./default.nix { };
-      });
-      devShells = forAllSystems (system: {
-        default = pkgsFor.${system}.callPackage ./shell.nix { };
-      });
-    };
-}
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs?ref=06d97499a426b5ccf87461a281889e64503cc017";
+    flake-utils.url = "github:numtide/flake-utils";
+  };
 
+
+  outputs = { self, nixpkgs, flake-utils, ... }:
+    flake-utils.lib.eachDefaultSystem (system:
+      let
+        pkgs = import nixpkgs { inherit system; };
+        buildDependencies = with pkgs; [
+            trunk          
+        ];
+        packageDependencies = with pkgs; [
+            # misc. libraries
+            pkg-config
+
+            # GUI libs
+            libxkbcommon
+            libGL
+            fontconfig
+
+            # wayland libraries
+            wayland
+
+            # x11 libraries
+            xorg.libXcursor
+            xorg.libXrandr
+            xorg.libXi
+            xorg.libX11
+
+            # equis specific
+            jack2
+          
+        ];
+        devDependencies = with pkgs; [
+            rustup
+        ];
+      in with pkgs; {
+        packages.default = let 
+            manifest = (pkgs.lib.importTOML ./crates/gui/Cargo.toml).package;
+          in pkgs.rustPlatform.buildRustPackage rec {
+            pname = manifest.name;
+            version = manifest.version;
+            cargoLock = {
+              lockFile = ./Cargo.lock; 
+              allowBuiltinFetchGit = true;
+            };
+            src = pkgs.lib.cleanSource ./.;
+
+            nativeBuildInputs = with pkgs; [
+                    pkg-config
+                    makeWrapper
+            ];
+            buildInputs = buildDependencies ++ packageDependencies;
+            postFixup = ''
+              patchelf $out/bin/gui \
+                --add-rpath ${pkgs.lib.makeLibraryPath packageDependencies}
+              wrapProgram $out/bin/gui \
+                --prefix LD_PRELOAD ${pkgs.lib.makeLibraryPath packageDependencies}
+            '';
+
+        };
+
+        devShells.default = mkShell rec {
+          buildInputs = buildDependencies ++ packageDependencies ++ devDependencies;
+
+          LD_LIBRARY_PATH = "${lib.makeLibraryPath buildInputs}";
+        };
+      });
+}
