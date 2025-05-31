@@ -7,6 +7,11 @@
 
 ### Backend
 - jack: improve error message if we can't connect to JACK
+- Use proper byte position for key event string manipulation 
+
+### GUI
+- Switch to eframe fork with better key events                                                                                                                                      
+
 
 
 ## v0.5.1 -- 30.05.2025
