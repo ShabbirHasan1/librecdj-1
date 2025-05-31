@@ -6,6 +6,7 @@
 
 ### General
 - readme: show a screenshot of the gui version
+- cleanup: remove some debug printlns
 
 ### Backend
 - jack: improve error message if we can't connect to JACK
