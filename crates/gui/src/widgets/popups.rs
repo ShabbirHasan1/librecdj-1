@@ -286,8 +286,10 @@ impl egui::Widget for Popup<'_> {
                                                                 .align_size_within_rect(galley.size(), rect)
                                                                 .intersect(rect) // limit pos to the response rect area
                                                                 .min;
+                                                            let ccursor = 
+                                                                CCursor::new(item.cursor);
                                                             let cursor = galley.from_ccursor(
-                                                                CCursor::new(item.cursor),
+                                                                ccursor
                                                             );
 
                                                             let cursor_pos = galley.pos_from_cursor(&cursor).min.x;

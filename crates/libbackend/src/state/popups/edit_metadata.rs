@@ -148,9 +148,17 @@ impl PopupTrait for EditMetadataState {
         backend: &mut crate::backend::Backend,
         key: &crate::keyboardbindings::key_event::LCDJKeyEvent,
     ) -> super::PopupResult {
+        fn char_pos_to_byte_pos(s: &str, char_pos: usize) -> usize {
+            s.char_indices().nth(char_pos).expect("Invalid char pos").0
+        }
+        let string_remove_at_char_pos = |s: &mut String, char_pos: usize| {
+            let remove_byte_pos = char_pos_to_byte_pos(&s, char_pos);
+            s.remove(remove_byte_pos)
+        };
         let mut insert_char = |ch: char| {
             let focused_item = self.focused_item();
-            focused_item.value.insert(focused_item.cursor, ch);
+            let insert_byte_pos = char_pos_to_byte_pos(&focused_item.value, focused_item.cursor);
+            focused_item.value.insert(insert_byte_pos, ch);
             focused_item.cursor = focused_item
                 .cursor
                 .saturating_add(1)
@@ -197,14 +205,14 @@ impl PopupTrait for EditMetadataState {
             LCDJKeyCombination::Single(LCDJKeyCode::Backspace) if key.is_press() => {
                 let focused_item = self.focused_item();
                 if focused_item.cursor > 0 {
-                    focused_item.value.remove(focused_item.cursor - 1);
+                    string_remove_at_char_pos(&mut focused_item.value, focused_item.cursor - 1);
                     focused_item.cursor -= 1;
                 }
             }
             LCDJKeyCombination::Single(LCDJKeyCode::Delete) if key.is_press() => {
                 let focused_item = self.focused_item();
                 if focused_item.cursor < focused_item.value.len() {
-                    focused_item.value.remove(focused_item.cursor);
+                    string_remove_at_char_pos(&mut focused_item.value, focused_item.cursor);
                 }
             }
             LCDJKeyCombination::Single(LCDJKeyCode::Enter) if key.is_press() => {

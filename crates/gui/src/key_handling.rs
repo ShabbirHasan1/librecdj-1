@@ -9,36 +9,51 @@ use crate::app::App;
 pub fn on_raw_input_hook(app: &mut App, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
     for event in raw_input.events.iter() {
         debug!("event = {event:?}");
-        if let egui::Event::Key {
-            key,
-            physical_key: _,
-            pressed,
-            repeat: _,
-            modifiers,
-        } = event
-        {
-            let lcdj_key_code = match convert_egui_key_to_lcdj_key_code(key) {
-                Some(key_code) => key_code,
-                None => continue,
-            };
-            let lcdj_key_combination = convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code);
-            let lcdj_key_event = LCDJKeyEvent::new(
-                lcdj_key_combination,
-                if *pressed {
-                    LCDJKeyEventKind::Press
+        match event {
+            egui::Event::Key {
+                key,
+                physical_key,
+                pressed,
+                repeat,
+                modifiers,
+                text,
+            } => {
+                let lcdj_key_code = if let Some(text) = text {
+                    LCDJKeyCode::Char(
+                        text.chars()
+                            .take(1)
+                            .collect::<Vec<char>>()
+                            .first()
+                            .unwrap()
+                            .to_owned(),
+                    )
                 } else {
-                    LCDJKeyEventKind::Release
-                },
-            );
+                    match convert_egui_key_to_lcdj_key_code(key) {
+                        Some(key_code) => key_code,
+                        None => continue,
+                    }
+                };
+                let lcdj_key_combination =
+                    convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code);
+                let lcdj_key_event = LCDJKeyEvent::new(
+                    lcdj_key_combination,
+                    if *pressed {
+                        LCDJKeyEventKind::Press
+                    } else {
+                        LCDJKeyEventKind::Release
+                    },
+                );
 
-            trace!("lcdj_key_event={lcdj_key_event:?}");
-            if lcdj_key_event.combination() == &LCDJKeyCombination::Single(LCDJKeyCode::F(11))
-                && lcdj_key_event.is_press()
-            {
-                let is_fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!is_fullscreen));
+                trace!("lcdj_key_event={lcdj_key_event:?}");
+                if lcdj_key_event.combination() == &LCDJKeyCombination::Single(LCDJKeyCode::F(11))
+                    && lcdj_key_event.is_press()
+                {
+                    let is_fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!is_fullscreen));
+                }
+                app.backend.on_key(lcdj_key_event);
             }
-            app.backend.on_key(lcdj_key_event);
+            _ => return,
         }
     }
 }
