@@ -2044,6 +2044,7 @@ dependencies = [
  "libkeynotation",
  "libmetadata",
  "libplayer",
+ "libwaveform",
  "lofty 0.16.1",
  "num-derive",
  "num-traits",
@@ -2059,7 +2060,6 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-subscriber",
- "waveform",
 ]
 
 [[package]]
@@ -2155,6 +2155,15 @@ dependencies = [
  "rtrb",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "libwaveform"
+version = "0.5.2"
+dependencies = [
+ "biquad",
+ "libm 0.2.11",
+ "tracing",
 ]
 
 [[package]]
@@ -3978,15 +3987,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1a05d73b933a847d6cccdda8f838a22ff101ad9bf93e33684f39c1f5f0eece3d"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "waveform"
-version = "0.5.2"
-dependencies = [
- "biquad",
- "libm 0.2.11",
- "tracing",
 ]
 
 [[package]]

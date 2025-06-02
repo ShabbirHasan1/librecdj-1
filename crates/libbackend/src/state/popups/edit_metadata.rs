@@ -165,7 +165,6 @@ impl PopupTrait for EditMetadataState {
                 .min(focused_item.value.len());
         };
 
-        println!("edit_metadata_start key={key:?}");
         match key.combination() {
             LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
                 return PopupResult::Close;
@@ -278,7 +277,6 @@ fn cursor_next_word(text: &str, cursor: usize, reverse: bool) -> usize {
             new_cursor = pos;
         }
         new_cursor = (new_cursor + 1).min(text.len());
-        println!("new_cursor={new_cursor} text.len()={}", text.len());
     }
     new_cursor
 }

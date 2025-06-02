@@ -2,6 +2,7 @@ use libkeynotation::Key;
 use lofty::{config::WriteOptions, error::LoftyError, prelude::*, probe::Probe, tag::Tag};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use tracing::warn;
 
 pub struct PositiveNonZeroF32(pub f32);
 
@@ -143,7 +144,7 @@ pub fn write_metadata(
             } else {
                 let tag_type = tagged_file.primary_tag_type();
 
-                eprintln!("WARN: No tags found, creating a new tag of type `{tag_type:?}`");
+                warn!("No tags found, creating a new tag of type `{tag_type:?}`");
                 tagged_file.insert_tag(Tag::new(tag_type));
 
                 tagged_file.primary_tag_mut().unwrap()

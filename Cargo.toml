@@ -6,7 +6,7 @@ resolver = "2"
 default-members =  ["crates/gui"]
 members = [
 	"crates/libplayer",
-	"crates/waveform",
+	"crates/libwaveform",
 	"crates/libmetadata",
 	"crates/libbackend",
 	"crates/libscratchengine",
@@ -42,8 +42,7 @@ opt-level = 0
 
 #Project crates
 libplayer.path="crates/libplayer"
-# TODO: rename to libwaveform
-waveform.path="crates/waveform"
+libwaveform.path="crates/libwaveform"
 libmetadata.path="crates/libmetadata"
 libbackend.path="crates/libbackend"
 libkeynotation = "0.1"
