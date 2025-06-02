@@ -2,8 +2,8 @@
     inherit: false,
     key_bindings: {
         // CUE Button
-        "q":         Action(Selected(Cue)),
-        "Q S-q S-Q": Action(Selected(CueReset)),
+        "q": Action(Selected(Cue)),
+        "Q": Action(Selected(CueReset)),
 
         // Play
         "w W": Action(Selected(Play)),
@@ -11,8 +11,8 @@
         // Nudging
         "a": Action(Selected(Nudge(Backward, Big))),
         "s": Action(Selected(Nudge(Backward, Small))),
-        "d": Action(Selected(Nudge(Forward, Small))),
-        "f": Action(Selected(Nudge(Forward, Big))),
+        "d": Action(Selected(Nudge(Forward,  Small))),
+        "f": Action(Selected(Nudge(Forward,  Big))),
 
         // Pitch
         "y":   Action(All     (Tempo(Relative(-0.001)))),
@@ -41,9 +41,9 @@
 
         // Beat Jump        
         "n":         Action(Selected(BeatJump( +1))),
-        "N S-n S-N": Action(Selected(BeatJump( -1))),
+        "N":         Action(Selected(BeatJump( -1))),
         "m":         Action(Selected(BeatJump( +2))),
-        "M S-m S-M": Action(Selected(BeatJump( -2))),
+        "M":         Action(Selected(BeatJump( -2))),
         ",":         Action(Selected(BeatJump( +4))),
         "<":         Action(Selected(BeatJump( -4))),
         ".":         Action(Selected(BeatJump( +8))),
@@ -55,6 +55,7 @@
         "F2":   Action(Deck(Two,   Select)),
         "F3":   Action(Deck(Three, Select)),
         "F4":   Action(Deck(Four,  Select)),
+
         "S-F1": Action(Selected(CloneTo(One))),
         "S-F2": Action(Selected(CloneTo(Two))),
         "S-F3": Action(Selected(CloneTo(Three))),
@@ -64,15 +65,15 @@
         "Spacebar": Action(ToggleWaveformZoom),
 
         // Library
-        "PageUp": Action(Library(Move ( position: RelativePage(-1), load: None))),
-        "PageDown": Action(Library(Move ( position: RelativePage(1), load: None))),
-        "S-Up": Action(Library(Move ( position: RelativePage(-1), load: None))),
-        "S-Down": Action(Library(Move ( position: RelativePage(1), load: None))),
+        "PageUp":   Action(Library(Move ( position: RelativePage(-1), load: None))),
+        "PageDown": Action(Library(Move ( position: RelativePage(+1), load: None))),
+        "S-Up":     Action(Library(Move ( position: RelativePage(-1), load: None))),
+        "S-Down":   Action(Library(Move ( position: RelativePage(+1), load: None))),
 
         // Move playlist item
-        "A-Up": Action(Library(MoveItem(Relative(-1)))),
-        "A-Down": Action(Library(MoveItem(Relative(1)))),
-        "A-PageUp": Action(Library(MoveItem(RelativePage(-1)))),
-        "A-PageDown": Action(Library(MoveItem(RelativePage(1)))),
+        "A-Up":       Action(Library(MoveItem(Relative(-1)))),
+        "A-Down":     Action(Library(MoveItem(Relative(+1)))),
+        "A-PageUp":   Action(Library(MoveItem(RelativePage(-1)))),
+        "A-PageDown": Action(Library(MoveItem(RelativePage(+1)))),
     }
 )

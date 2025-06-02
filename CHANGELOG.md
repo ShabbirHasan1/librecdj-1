@@ -5,6 +5,10 @@
 ### General
 - cleanup: remove some debug printlns
 
+### Backend
+- keyhandling: Fix if a key combination results in a character, that we emit the proper key event
+- mappings: Update en_US.ron keyboard mapping
+
 ## v0.5.2 -- 31.05.2025
 
 ### General
