@@ -3,7 +3,7 @@
     key_bindings: {
         // CUE Button
         "q":         Action(Selected(Cue)),
-        "Q S-q S-Q": Action(Selected(CueReset)),
+        "Q": Action(Selected(CueReset)),
 
         // Play
         "w W": Action(Selected(Play)),
@@ -26,30 +26,30 @@
 
         // Set Beat loop
         "i":         Action(Selected(BeatLoop( +1))),
-        "S-i": Action(Selected(BeatLoop( -1))),
+        "I": Action(Selected(BeatLoop( -1))),
         "o":         Action(Selected(BeatLoop( +2))),
-        "S-o": Action(Selected(BeatLoop( -2))),
+        "O": Action(Selected(BeatLoop( -2))),
         "p":         Action(Selected(BeatLoop( +4))),
-        "S-p": Action(Selected(BeatLoop( -4))),
-        "[ (":         Action(Selected(BeatLoop( +8))),
-        "{ S-(":         Action(Selected(BeatLoop( -8))),
-        "] )":         Action(Selected(BeatLoop(+32))),
-        "} S-)":         Action(Selected(BeatLoop(-32))),
+        "P": Action(Selected(BeatLoop( -4))),
+        "[":         Action(Selected(BeatLoop( +8))),
+        "{":         Action(Selected(BeatLoop( -8))),
+        "]":         Action(Selected(BeatLoop(+32))),
+        "}":         Action(Selected(BeatLoop(-32))),
 
         // Toggle Loop
         "\\ |": Action(Selected(ToggleLoop)),
 
         // Beat Jump        
         "n":         Action(Selected(BeatJump( +1))),
-        "S-N S-n": Action(Selected(BeatJump( -1))),
+        "N": Action(Selected(BeatJump( -1))),
         "m":         Action(Selected(BeatJump( +2))),
-        "S-M S-m": Action(Selected(BeatJump( -2))),
+        "M": Action(Selected(BeatJump( -2))),
         ",":         Action(Selected(BeatJump( +4))),
-        "S-,":     Action(Selected(BeatJump( -4))),
+        "<":     Action(Selected(BeatJump( -4))),
         ".":         Action(Selected(BeatJump( +8))),
-        "S-.":     Action(Selected(BeatJump( -8))),
+        ">":     Action(Selected(BeatJump( -8))),
         "/":         Action(Selected(BeatJump(+32))),
-        "S-?":     Action(Selected(BeatJump(-32))),
+        "?":     Action(Selected(BeatJump(-32))),
 
         "F1":   Action(Deck(One,   Select)),
         "F2":   Action(Deck(Two,   Select)),
