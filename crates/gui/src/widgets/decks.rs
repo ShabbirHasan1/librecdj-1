@@ -164,6 +164,7 @@ impl<'a> DeckWidget<'a> {
         let waveform_width_px = ui.available_width();
         let bar_width_px = 1.0;
         let count_bars = (waveform_width_px / bar_width_px) as usize;
+        let offset_ratio_playhead =  1./4.;
 
         let playhead_samples = deck.player_state.playhead_samples;
 
@@ -182,39 +183,10 @@ impl<'a> DeckWidget<'a> {
                 * len_waveform_chunk_as_samples;
 
             let waveform_sums: Vec<[f32; 3]> = match self.waveform_mode {
-                WaveformMode::Overview => {
-                    let len_one_bar_in_samples: usize = waveform_len / count_bars;
-
-                    let result = vec![0.0; count_bars]
-                        .iter()
-                        .enumerate()
-                        .map(|(i, _)| {
-                            let mut max_lo: f32 = -70.;
-                            let mut max_mi: f32 = -70.;
-                            let mut max_hi: f32 = -70.;
-
-                            // // Average x samples to be one bar
-                            let pos_start = len_one_bar_in_samples * i;
-                            let pos_end = len_one_bar_in_samples * (i + 1);
-                            for c in pos_start..pos_end {
-                                let chunk_bands = waveform.bands[c];
-
-                                max_lo = max_lo.max(chunk_bands[0]);
-                                max_mi = max_mi.max(chunk_bands[1]);
-                                max_hi = max_hi.max(chunk_bands[2]);
-                            }
-
-                            println!("max_lo={max_lo}");
-
-                            [max_lo, max_mi, max_hi]
-                        })
-                        .collect();
-                    result
-                }
                 WaveformMode::Zoom => {
                     // The first position in waveform from which we want to draw
                     let waveform_start_pos: i64 = waveform_playhead_pos
-                        - ((len_waveform_chunk_as_samples * count_bars as i64) / 2);
+                        - ((len_waveform_chunk_as_samples * count_bars as i64) as f32 * offset_ratio_playhead) as i64 ;
                     trace!("waveform_start_pos={waveform_start_pos} waveform_playhead_pos={waveform_playhead_pos}");
 
                     vec![0.0; waveform_width_px as usize]
@@ -247,6 +219,34 @@ impl<'a> DeckWidget<'a> {
                         })
                         .collect()
                 }
+                WaveformMode::Overview => {
+                    let len_one_bar_in_samples: usize = waveform_len / count_bars;
+
+                    let result = vec![0.0; count_bars]
+                        .iter()
+                        .enumerate()
+                        .map(|(i, _)| {
+                            let mut max_lo: f32 = -70.;
+                            let mut max_mi: f32 = -70.;
+                            let mut max_hi: f32 = -70.;
+
+                            // // Average x samples to be one bar
+                            let pos_start = len_one_bar_in_samples * i;
+                            let pos_end = len_one_bar_in_samples * (i + 1);
+                            for c in pos_start..pos_end {
+                                let chunk_bands = waveform.bands[c];
+
+                                max_lo = max_lo.max(chunk_bands[0]);
+                                max_mi = max_mi.max(chunk_bands[1]);
+                                max_hi = max_hi.max(chunk_bands[2]);
+                            }
+
+
+                            [max_lo, max_mi, max_hi]
+                        })
+                        .collect();
+                    result
+                }
             };
 
             let mut shapes: Vec<Shape> = vec![];
@@ -272,7 +272,6 @@ impl<'a> DeckWidget<'a> {
                     let band_loudness_linear_gain = 10.0_f32.powf(band_loudness / 20.0);
                     // let band_loudness_log_gain = band_loudness_linear_gain.powf(2.0);
                     let band_ratio = band_loudness_linear_gain;
-                    println!("summed={band_ratio}");
 
                     let color = {
                         // let ratio = (1. / 127.) * (127. - b as f32);
@@ -281,19 +280,14 @@ impl<'a> DeckWidget<'a> {
                         if y == 0 {
                             // Highs
                             let color = gradient_highs.lookup_color(ratio);
-                            // println!("b={b} ratio={ratio} color={}", color.to_hex());
                             Some(color)
                         } else if y == 1 {
                             // Mids
                             let color = gradient_mids.lookup_color(ratio);
-                            // println!("b={b} ratio={ratio} color={}", color.to_hex());
                             Some(color)
                         } else {
                             // Lows
-
-                            // Some(Color32::RED)
                             let color = gradient_lows.lookup_color(ratio );
-                            // println!("b={b} ratio={ratio} color={}", color.to_hex());
                             Some(color)
                         }
                     };
@@ -339,7 +333,7 @@ impl<'a> DeckWidget<'a> {
         } else if *mode == WaveformMode::Overview {
             None
         } else {
-            Some(waveform_width_px / 2.0)
+            Some(waveform_width_px * offset_ratio_playhead)
         };
 
         // Draw Playhead
