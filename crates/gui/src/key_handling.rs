@@ -18,23 +18,26 @@ pub fn on_raw_input_hook(app: &mut App, ctx: &egui::Context, raw_input: &mut egu
                 modifiers,
                 text,
             } => {
-                let lcdj_key_code = if let Some(text) = text {
-                    LCDJKeyCode::Char(
+                // If we have a text representation, interpret it as a single char.
+                let lcdj_key_combination = if let Some(text) = text {
+                    LCDJKeyCombination::Single(LCDJKeyCode::Char(
                         text.chars()
                             .take(1)
                             .collect::<Vec<char>>()
                             .first()
                             .unwrap()
                             .to_owned(),
-                    )
+                    ))
                 } else {
-                    match convert_egui_key_to_lcdj_key_code(key) {
+                    let lcdj_key_code = match convert_egui_key_to_lcdj_key_code(key) {
                         Some(key_code) => key_code,
                         None => continue,
-                    }
+                    };
+                    let lcdj_key_combination =
+                        convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code);
+                    lcdj_key_combination
                 };
-                let lcdj_key_combination =
-                    convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code);
+
                 let lcdj_key_event = LCDJKeyEvent::new(
                     lcdj_key_combination,
                     if *pressed {
@@ -45,12 +48,15 @@ pub fn on_raw_input_hook(app: &mut App, ctx: &egui::Context, raw_input: &mut egu
                 );
 
                 trace!("lcdj_key_event={lcdj_key_event:?}");
+
+                // Hack for having Fullscreen with F11
                 if lcdj_key_event.combination() == &LCDJKeyCombination::Single(LCDJKeyCode::F(11))
                     && lcdj_key_event.is_press()
                 {
                     let is_fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!is_fullscreen));
                 }
+
                 app.backend.on_key(lcdj_key_event);
             }
             _ => return,
