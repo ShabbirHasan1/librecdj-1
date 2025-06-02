@@ -18,7 +18,7 @@ pub fn calculate_waveform(
 
     // Initialize 3band crossover
     //let mut crossover = Crossover::new(sample_rate);
-    let mut crossover = BiquadCrossover::new(sample_rate as f32, 80.0, 14000.0);
+    let mut crossover = BiquadCrossover::new(sample_rate as f32, 100.0, 4000.0);
 
     let mut sum_window_lo = 0.0;
     let mut sum_window_mi = 0.0;
@@ -96,11 +96,8 @@ pub fn calculate_waveform(
     // } else {
     //     0.0
     // };
-    let gain_hi = if max_sum_window_hi > -140.0 {
-        18.0
-    } else {
-        0.0
-    };
+    let gain_hi = if max_sum_window_hi > -140.0 { 8.0 } else { 0.0 };
+    let gain_mi = if max_sum_window_mi > -140.0 { 3.0 } else { 0.0 };
     window_sums.iter_mut().for_each(|[lo, mi, hi]| {
         // *lo += gain_lo;
         // *mi += gain_mi;

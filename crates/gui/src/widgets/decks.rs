@@ -270,8 +270,8 @@ impl<'a> DeckWidget<'a> {
                 for y in 0..3 {
                     let band_loudness = bands[2 - y];
                     let band_loudness_linear_gain = 10.0_f32.powf(band_loudness / 20.0);
-                    let band_loudness_log_gain = band_loudness_linear_gain.powf(2.0);
-                    let band_ratio = band_loudness_log_gain;
+                    // let band_loudness_log_gain = band_loudness_linear_gain.powf(2.0);
+                    let band_ratio = band_loudness_linear_gain;
                     println!("summed={band_ratio}");
 
                     let color = {
@@ -292,7 +292,7 @@ impl<'a> DeckWidget<'a> {
                             // Lows
 
                             // Some(Color32::RED)
-                            let color = gradient_lows.lookup_color(ratio);
+                            let color = gradient_lows.lookup_color(ratio );
                             // println!("b={b} ratio={ratio} color={}", color.to_hex());
                             Some(color)
                         }
