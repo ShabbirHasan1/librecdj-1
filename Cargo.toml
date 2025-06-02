@@ -76,7 +76,8 @@ thiserror = "1.0.61"
 # Error handling in applications
 anyhow = "1.0"
 
-
+# Oklab color space conversion routines
+oklab = "1.1"
 
 # Non Realtime safe channel
 crossbeam = "0.8.1"

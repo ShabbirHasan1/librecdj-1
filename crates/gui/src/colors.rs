@@ -20,7 +20,11 @@ colors! {
     COLOR_DECK_C: "#c978ff",
     COLOR_DECK_D: "#ff6d60",
     COLOR_BACKGROUND: "#ffffff",
-    COLOR_POPUP_FRAME: "#000000"
+    COLOR_POPUP_FRAME: "#000000",
+    COLOR_WAVEFORM_BLANK: "#ffffff",
+    COLOR_WAVEFORM_HIGH: "#8baaff",
+    COLOR_WAVEFORM_MID: "#87cdcc",
+    COLOR_WAVEFORM_LOW: "#d68bc9"
 }
 
 pub const COLOR_LIBRARY_BACKGROUND: Color32 = Color32::WHITE;

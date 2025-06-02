@@ -1,4 +1,3 @@
-
 use biquad::{Biquad, Coefficients, DirectForm2Transposed, ToHertz, Type, Q_BUTTERWORTH_F32};
 use std::sync::Arc;
 
@@ -9,6 +8,7 @@ pub struct Waveform {
     pub bands: Arc<Vec<[f32; 3]>>,
 }
 
+// TODO: Proper resampling
 pub fn calculate_waveform(
     stereo_audio_samples: Arc<Vec<Vec<f32>>>,
     sample_rate: usize,
@@ -89,25 +89,21 @@ pub fn calculate_waveform(
         }
     }
 
-    // We want to gain stage all bands
-    let gain_lo = if max_sum_window_lo > -70.0 {
-        -6.0 - max_sum_window_lo
-    } else {
-        0.0
-    };
-    let gain_mi = if max_sum_window_mi > -140.0 {
-        15.0 - max_sum_window_mi
-    } else {
-        0.0
-    };
+    // // We want to gain stage all bands
+    // let gain_lo = if max_sum_window_lo > -70.0 { -6.0 } else { 0.0 };
+    // let gain_mi = if max_sum_window_mi > -140.0 {
+    //     15.0 - max_sum_window_mi
+    // } else {
+    //     0.0
+    // };
     let gain_hi = if max_sum_window_hi > -140.0 {
-        30.0 - max_sum_window_hi
+        18.0
     } else {
         0.0
     };
     window_sums.iter_mut().for_each(|[lo, mi, hi]| {
-        *lo += gain_lo;
-        *mi += gain_mi;
+        // *lo += gain_lo;
+        // *mi += gain_mi;
         *hi += gain_hi;
     });
 
