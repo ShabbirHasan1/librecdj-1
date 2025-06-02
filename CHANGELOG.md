@@ -2,11 +2,13 @@
 
 ## Unreleased
 
+### General
+- cleanup: remove some debug printlns
+
 ## v0.5.2 -- 31.05.2025
 
 ### General
 - readme: show a screenshot of the gui version
-- cleanup: remove some debug printlns
 
 ### Backend
 - jack: improve error message if we can't connect to JACK
