@@ -10,7 +10,8 @@ members = [
 	"crates/libmetadata",
 	"crates/libbackend",
 	"crates/gui",
-  "crates/libsampleaccurate",
+  "crates/libjogwheel",
+	"crates/libsampleaccurate"
 ]
 
 [profile.dev]
@@ -45,8 +46,8 @@ libplayer.path="crates/libplayer"
 libwaveform.path="crates/libwaveform"
 libmetadata.path="crates/libmetadata"
 libbackend.path="crates/libbackend"
-libsampleaccurate.path="crates/libsampleaccurate"
 libjogwheel.path="crates/libjogwheel"
+libsampleaccurate.path="crates/libsampleaccurate"
 libkeynotation = "0.1"
 
 # Number utilities
@@ -103,9 +104,9 @@ path-clean = "1.0"
 chrono = "0.4.38"
 
 # gui
-eframe = { version="0.31.0", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false, git="https://github.com/obsoleszenz/egui.git", branch="feat_egui_event_key_include_text_0_31_1" }
-# egui_plot = "0.31.0"
-egui_extras = "0.31.0"
+eframe = { version="0.31.1", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false }
+egui_plot = "0.31.0"
+egui_extras = "0.31.1"
 egui_flex = "0.1.1"
 
 # parsing
@@ -125,3 +126,8 @@ wavegen = "0.4.1"
 test-log = {version = "0.2.13", default-features = false, features = ["trace"]}
 chic = "1.2"
 pretty_assertions = "1.4.1"
+
+[patch.crates-io]
+eframe = { version="0.31.1", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false, git="https://github.com/obsoleszenz/egui.git", branch="feat_egui_event_key_include_text_0_31_1" }
+egui = { version="0.31.1", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false, git="https://github.com/obsoleszenz/egui.git", branch="feat_egui_event_key_include_text_0_31_1" }
+
