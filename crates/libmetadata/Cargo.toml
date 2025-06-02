@@ -9,3 +9,4 @@ edition = "2021"
 lofty.workspace = true
 libkeynotation.workspace = true
 serde.workspace = true
+tracing.workspace = true

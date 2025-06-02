@@ -1,7 +1,7 @@
 use libplayer::{Player, PlayerCommand, PlayerState};
+use libwaveform::{calculate_waveform, Waveform};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use waveform::{calculate_waveform, Waveform};
 
 #[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::_MM_FLUSH_ZERO_ON;

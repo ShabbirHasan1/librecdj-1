@@ -11,6 +11,7 @@ log = ["libplayer/log"]
 libplayer.workspace=true
 libkeynotation.workspace=true
 libmetadata.workspace = true
+libwaveform.workspace = true
 
 assert_no_alloc.workspace = true
 better-panic = "0.3.0"
@@ -22,7 +23,6 @@ symphonia.workspace=true
 tracing-subscriber.workspace = true
 tracing-core.workspace=true
 tracing.workspace=true
-waveform.workspace = true
 num-derive.workspace = true
 num-traits.workspace = true
 jack.workspace = true

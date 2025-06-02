@@ -329,8 +329,6 @@ mod tests {
         )
         .expect("Failed parsing keyboard mapping");
 
-        println!("{:#?}", kbd.bindings);
-
         let test_case = |key_combination: LCDJKeyCombination,
                          event_kind: LCDJKeyEventKind,
                          expect: Option<Vec<KeyboardMappingCommand>>| {

@@ -971,7 +971,7 @@ version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330c60081dcc4c72131f8eb70510f1ac07223e5d4163db481a04a0befcffa412"
 dependencies = [
- "libloading 0.7.4",
+ "libloading 0.8.6",
 ]
 
 [[package]]
@@ -1362,6 +1362,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
 
 [[package]]
+name = "fast-srgb8"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd2e7510819d6fbf51a5545c8f922716ecfb14df168a3242f7d33e0239efe6a1"
+
+[[package]]
 name = "fastrand"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1679,6 +1685,7 @@ dependencies = [
  "egui_extras",
  "egui_flex",
  "libbackend",
+ "oklab",
  "once_cell",
  "rtrb",
  "tracing",
@@ -2044,6 +2051,7 @@ dependencies = [
  "libkeynotation",
  "libmetadata",
  "libplayer",
+ "libwaveform",
  "lofty 0.16.1",
  "num-derive",
  "num-traits",
@@ -2059,7 +2067,6 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-subscriber",
- "waveform",
 ]
 
 [[package]]
@@ -2155,6 +2162,15 @@ dependencies = [
  "rtrb",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "libwaveform"
+version = "0.5.2"
+dependencies = [
+ "biquad",
+ "libm 0.2.11",
+ "tracing",
 ]
 
 [[package]]
@@ -2728,6 +2744,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "oklab"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1e35ab3c8efa6bc97d651abe7fb051aebb30c925a450ff6722cf9c797a938cc"
+dependencies = [
+ "fast-srgb8",
+ "rgb",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3105,6 +3131,12 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
+
+[[package]]
+name = "rgb"
+version = "0.8.50"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57397d16646700483b67d2dd6511d79318f9d057fdbd21a4066aeac8b41d310a"
 
 [[package]]
 name = "ron"
@@ -3978,15 +4010,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1a05d73b933a847d6cccdda8f838a22ff101ad9bf93e33684f39c1f5f0eece3d"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "waveform"
-version = "0.5.2"
-dependencies = [
- "biquad",
- "libm 0.2.11",
- "tracing",
 ]
 
 [[package]]
