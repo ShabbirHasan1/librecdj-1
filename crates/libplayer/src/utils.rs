@@ -53,7 +53,7 @@ pub fn fill_buffer(
 }
 
 pub fn get_sample_or_zero(buffer: &[f32], position: i64) -> f32 {
-    if position > buffer.len() as i64 || position < 0 {
+    if position >= buffer.len() as i64 || position < 0 {
         return 0.0;
     }
 
@@ -140,7 +140,7 @@ impl BeatPosition {
 #[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
-    use crate::utils::fill_buffer;
+    use crate::utils::{fill_buffer, get_sample_or_zero};
 
     use super::BeatPosition;
 
@@ -183,6 +183,20 @@ mod test {
         let mut output = [-1.0; 8];
         fill_buffer(16, 8, &input, &mut output).expect("Failed filling buffer");
         assert_eq!(output, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn test_get_sample_or_zero() {
+        let vec = vec![1.0; 6];
+
+        assert_eq!(get_sample_or_zero(&vec, -1), 0.0);
+        assert_eq!(get_sample_or_zero(&vec, 0), 1.0);
+        assert_eq!(get_sample_or_zero(&vec, 1), 1.0);
+        assert_eq!(get_sample_or_zero(&vec, 2), 1.0);
+        assert_eq!(get_sample_or_zero(&vec, 3), 1.0);
+        assert_eq!(get_sample_or_zero(&vec, 4), 1.0);
+        assert_eq!(get_sample_or_zero(&vec, 5), 1.0);
+        assert_eq!(get_sample_or_zero(&vec, 6), 0.0);
     }
 
     #[test]
