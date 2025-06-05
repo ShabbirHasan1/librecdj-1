@@ -8,7 +8,7 @@ pub struct DummyPlayer {
 
 impl Default for DummyPlayer {
     fn default() -> Self {
-        Self::new(1.0)
+        Self::new(0.0)
     }
 }
 

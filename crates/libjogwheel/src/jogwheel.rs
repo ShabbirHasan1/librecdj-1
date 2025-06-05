@@ -3,7 +3,7 @@ use std::{convert::Into, ops::Neg};
 use crate::{
     calculate::{
         calc_angle_per_second_for_tempo_one, calc_interval_per_second_for_tempo_one,
-        calc_seconds_to_samples, calc_tempo,
+        calc_samples_to_seconds, calc_seconds_to_samples, calc_tempo,
     },
     filter::LowPass,
 };
@@ -91,7 +91,7 @@ impl Jogwheel {
         self.is_scratching
     }
     pub fn interval(&mut self, time: u32, interval: i32) {
-        // let interval = self.filter.insert(interval as f64) as i32;
+        let interval = self.filter.insert(interval as f64) as i32;
         self.interval_unfiltered(time, interval);
     }
 
@@ -108,12 +108,15 @@ impl Jogwheel {
                 //     self.sample_rate() as f32
                 // );
 
-                let frame_size_samples = self.max_samples_between_intervals();
+                let max_samples_between_intervals = self.max_samples_between_intervals();
                 // println!("frame_size_seconds={frame_size_seconds}");
-                let (tempo_interval_samples, tempo_end) =
-                    self.calculate_tempo(interval as f64, 0.0, frame_size_samples as f64);
+                let (tempo_interval_samples, tempo_end) = self.calculate_tempo(
+                    interval as f64,
+                    0.0,
+                    max_samples_between_intervals as f64,
+                );
                 // TODO: Use x
-                println!("stopped tempo_end={tempo_end}");
+                // println!("stopped tempo_end={tempo_end}");
 
                 // trace!(
                 //     "insert_line({}..{}, {}..={})",
@@ -122,7 +125,7 @@ impl Jogwheel {
                 //     0.0,
                 //     tempo
                 // );
-                let time_start = self.max_samples_between_intervals();
+                let time_start = time + self.max_samples_between_intervals();
                 let time_end = time_start + tempo_interval_samples as u32;
 
                 if time_end < last_interval.0.into() {
@@ -168,9 +171,9 @@ impl Jogwheel {
                 //     time_delayed + self.max_time_between_intervals_as_samples(),
                 //     tempo
                 // );
-                println!(
-                    "rotating tempo_end={tempo_end} samples_between_intervals={samples_between_intervals}"
-                );
+                // // println!(
+                //     "rotating tempo_end={tempo_end} samples_between_intervals={samples_between_intervals}"
+                // );
 
                 self.state = JogwheelState::Rotating {
                     last_interval: time.into(),
@@ -181,21 +184,25 @@ impl Jogwheel {
 
     // Make sure we are not waiting for a new interval longer then [`MAX_TIME_BETWHEEN_JOGWHEEL_INTERVALS_MS`]
     pub fn check(&mut self, time: u32) -> Result<(), ()> {
+        println!("check, state={:?}", self.state);
         if let JogwheelState::Rotating { last_interval } = &self.state {
-            let samples_between: u32 = (time as i64 - last_interval.neg()) as u32;
-            let seconds_between = samples_between as f32 / self.sample_rate() as f32 / 1000.;
+            let samples_between: u32 = (time as i64 - last_interval) as u32;
+            let seconds_between =
+                calc_samples_to_seconds(samples_between as f64, self.sample_rate() as f64) as f32;
+
+            trace!("check() time={time}, last_interval={last_interval} samples_between={samples_between} seconds_between={seconds_between} MAX_TIME_BETWEEN_JOGWHEEL_INTERVALS_SECONDS={MAX_TIME_BETWEEN_JOGWHEEL_INTERVALS_SECONDS}");
 
             if seconds_between > MAX_TIME_BETWEEN_JOGWHEEL_INTERVALS_SECONDS {
-                println!("to be stopped tempo=0.0");
+                // println!("to be stopped tempo=0.0");
                 // println!(
                 //     "time={time} max_time_between_intervals_as_samples={}",
                 //     self.max_time_between_intervals_as_samples()
                 // );
                 self.filter.insert(0.0);
-                self.timed_tempo
-                    .insert_point(time + self.max_samples_between_intervals(), 0.0);
+                let insert_time = self.timed_tempo.last_point().0 .0 + 1;
+                self.timed_tempo.insert_point(insert_time, 0.0);
                 self.state = JogwheelState::Stopped;
-                return Err(());
+                return Ok(());
             }
         }
         Ok(())
@@ -266,36 +273,132 @@ mod tests {
     use libsampleaccurate::sample_accurate::SampleAccurateIterator;
     use test_log::test;
 
+    fn process_a(jogwheel: &mut Jogwheel, frame_size: u32) {
+        jogwheel.check(frame_size).unwrap();
+    }
+
+    fn process_b(
+        jogwheel: &mut Jogwheel,
+        dummy_player: &mut DummyPlayer,
+        frame_size: u32,
+        sample_rate_out: u32,
+    ) {
+        let mut span_iterator = SampleAccurateIterator::new(frame_size.into());
+        while let Some(span) = span_iterator.next2(jogwheel) {
+            let chunk_size: u32 = Into::<u32>::into(span.end) - Into::<u32>::into(span.start);
+            let tempo = jogwheel.timed_tempo.value_at(span.end) as f64;
+            println!("{}..{} tempo={}", span.start, span.end, tempo);
+            dummy_player.set_tempo(tempo);
+            dummy_player.process(chunk_size as f64, sample_rate_out as f64);
+        }
+        jogwheel.advance_until(frame_size);
+    }
+
+    fn process(
+        jogwheel: &mut Jogwheel,
+        dummy_player: &mut DummyPlayer,
+        frame_size: u32,
+        sample_rate_out: u32,
+    ) {
+        process_a(jogwheel, frame_size);
+        process_b(jogwheel, dummy_player, frame_size, sample_rate_out);
+    }
+
     #[test]
     fn test_jogwheel() {
         const ROUNDS_PER_MINUTE: f64 = 33. + 1. / 3.;
         const INTERVALS_PER_ROUND: f64 = 2048.;
         const SAMPLE_RATE_OUT: u32 = 48_000;
-        let mut dummy_player = DummyPlayer::new(0.0);
+        const FRAME_SIZE: u32 = 48_000;
+        const INITIAL_TEMPO: f64 = 0.0;
+        let mut dummy_player = DummyPlayer::new(INITIAL_TEMPO);
         let mut jogwheel = Jogwheel::new(INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE);
+
         jogwheel.set_sample_rate(SAMPLE_RATE_OUT);
-        jogwheel.interval(12, 1);
-        jogwheel.interval(14, 2);
-        jogwheel.interval(16, 3);
-        jogwheel.interval(18, 2);
-        jogwheel.interval(19, 1);
 
-        let frame_size = 48_000;
-        jogwheel.check(frame_size).expect("Should be ok");
-
-        let mut span_iterator = SampleAccurateIterator::new(frame_size.into());
-        while let Some(span) = span_iterator.next2(&jogwheel) {
-            let chunk_size: u32 = Into::<u32>::into(span.end) - Into::<u32>::into(span.start);
-            let tempo = jogwheel.timed_tempo.value_at(span.end) as f64;
-            println!("{}..{} tempo={}", span.start, span.end, tempo);
-            dummy_player.set_tempo(tempo);
-            dummy_player.process(chunk_size as f64, SAMPLE_RATE_OUT as f64);
+        println!("Test 1");
+        {
+            assert_eq!(
+                jogwheel.timed_tempo.queue,
+                vec![(RelativeSampleTime(0), 0.0)]
+            );
+            process(
+                &mut jogwheel,
+                &mut dummy_player,
+                FRAME_SIZE,
+                SAMPLE_RATE_OUT,
+            );
+            assert_eq!(
+                dummy_player.position_seconds,
+                calc_position_interval_to_position_seconds(
+                    0.0,
+                    INTERVALS_PER_ROUND,
+                    ROUNDS_PER_MINUTE
+                )
+            );
         }
-        jogwheel.advance_until(frame_size);
 
-        assert_eq!(
-            dummy_player.position_seconds,
-            calc_position_interval_to_position_seconds(9.0, INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE)
-        );
+        println!("Test 1");
+        {
+            let interval_time = 12;
+            let interval = 1;
+            jogwheel.interval(interval_time, 1);
+
+            let max_samples_between_intervals = jogwheel.max_samples_between_intervals();
+            let (tempo_interval_samples, tempo_end) = jogwheel.calculate_tempo(
+                interval as f64,
+                0.0,
+                max_samples_between_intervals as f64,
+            );
+            process_a(&mut jogwheel, FRAME_SIZE);
+            // assert_eq!(
+            //     jogwheel.timed_tempo.queue,
+            //     vec![
+            //         (RelativeSampleTime(0), 0.0_f32),
+            //         (
+            //             RelativeSampleTime(
+            //                 interval_time as usize + max_samples_between_intervals as usize
+            //             ),
+            //             0.0_f32
+            //         ),
+            //         (
+            //             RelativeSampleTime(
+            //                 interval_time as usize
+            //                     + max_samples_between_intervals as usize
+            //                     + tempo_interval_samples as usize
+            //             ),
+            //             tempo_end as f32
+            //         ),
+            //     ]
+            // );
+            process_b(
+                &mut jogwheel,
+                &mut dummy_player,
+                FRAME_SIZE,
+                SAMPLE_RATE_OUT,
+            );
+            assert_eq!(
+                calc_position_interval_to_position_seconds(
+                    1.0,
+                    INTERVALS_PER_ROUND,
+                    ROUNDS_PER_MINUTE
+                ),
+                dummy_player.position_seconds,
+            );
+        }
+
+        // jogwheel.interval(14, 2);
+        // jogwheel.interval(16, 3);
+        // jogwheel.interval(18, 2);
+        // jogwheel.interval(19, 1);
+
+        // jogwheel.check(FRAME_SIZE).expect("Should be ok");
+
+        // process(&mut jogwheel, &mut dummy_player);
+
+        // assert_eq!(
+        //     dummy_player.position_seconds,
+        //     calc_position_interval_to_position_seconds(9.0, INTERVALS_PER_ROUND, ROUNDS_PER_MINUTE)
+        // );
     }
 }

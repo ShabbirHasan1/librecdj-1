@@ -33,6 +33,11 @@ impl From<i32> for RelativeSampleTime {
         Self(value.try_into().unwrap())
     }
 }
+impl From<i64> for RelativeSampleTime {
+    fn from(value: i64) -> Self {
+        Self(value.try_into().unwrap())
+    }
+}
 
 impl Into<f32> for RelativeSampleTime {
     fn into(self) -> f32 {
