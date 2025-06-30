@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::keyboardbindings::key_code::LCDJKeyCode;
+use crate::keyboardbindings::{key_code::LCDJKey, key_event::LCDJKeyEvent};
 
 #[derive(Debug, Deserialize, Serialize, Hash, PartialEq, Eq, Clone)]
 #[serde(try_from = "String")]
@@ -31,14 +31,14 @@ impl TryFrom<String> for MultipleKeyCombinations {
 #[derive(Debug, Deserialize, Serialize, Hash, PartialEq, Eq, Clone)]
 #[serde(try_from = "String")]
 pub enum LCDJKeyCombination {
-    Single(LCDJKeyCode),
-    Alt(LCDJKeyCode),
-    AltShift(LCDJKeyCode),
-    Ctrl(LCDJKeyCode),
-    Shift(LCDJKeyCode),
-    CtrlShift(LCDJKeyCode),
-    CtrlAlt(LCDJKeyCode),
-    CtrlAltShift(LCDJKeyCode),
+    Single(LCDJKey),
+    Alt(LCDJKey),
+    AltShift(LCDJKey),
+    Ctrl(LCDJKey),
+    Shift(LCDJKey),
+    CtrlShift(LCDJKey),
+    CtrlAlt(LCDJKey),
+    CtrlAltShift(LCDJKey),
 }
 
 impl std::fmt::Display for LCDJKeyCombination {
@@ -55,35 +55,35 @@ impl TryFrom<&str> for LCDJKeyCombination {
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         Ok(if value.starts_with("C-") {
-            LCDJKeyCombination::Ctrl(LCDJKeyCode::try_from(
+            LCDJKeyCombination::Ctrl(LCDJKey::try_from(
                 value.chars().skip(2).collect::<String>(),
             )?)
         } else if value.starts_with("S-") {
-            LCDJKeyCombination::Shift(LCDJKeyCode::try_from(
+            LCDJKeyCombination::Shift(LCDJKey::try_from(
                 value.chars().skip(2).collect::<String>(),
             )?)
         } else if value.starts_with("A-") {
-            LCDJKeyCombination::Alt(LCDJKeyCode::try_from(
+            LCDJKeyCombination::Alt(LCDJKey::try_from(
                 value.chars().skip(2).collect::<String>(),
             )?)
         } else if value.starts_with("AS-") {
-            LCDJKeyCombination::AltShift(LCDJKeyCode::try_from(
+            LCDJKeyCombination::AltShift(LCDJKey::try_from(
                 value.chars().skip(3).collect::<String>(),
             )?)
         } else if value.starts_with("CS-") {
-            LCDJKeyCombination::CtrlShift(LCDJKeyCode::try_from(
+            LCDJKeyCombination::CtrlShift(LCDJKey::try_from(
                 value.chars().skip(3).collect::<String>(),
             )?)
         } else if value.starts_with("CA-") {
-            LCDJKeyCombination::CtrlAlt(LCDJKeyCode::try_from(
+            LCDJKeyCombination::CtrlAlt(LCDJKey::try_from(
                 value.chars().skip(3).collect::<String>(),
             )?)
         } else if value.starts_with("CAS-") {
-            LCDJKeyCombination::CtrlAltShift(LCDJKeyCode::try_from(
+            LCDJKeyCombination::CtrlAltShift(LCDJKey::try_from(
                 value.chars().skip(4).collect::<String>(),
             )?)
         } else {
-            LCDJKeyCombination::Single(LCDJKeyCode::try_from(value.to_string())?)
+            LCDJKeyCombination::Single(LCDJKey::try_from(value.to_string())?)
         })
     }
 }
@@ -101,6 +101,33 @@ impl std::fmt::Display for KeyFromStrError {
     }
 }
 
+pub struct LCDJModifiers {
+    /// Either of the alt keys are down (option ⌥ on Mac).
+    pub alt: bool,
+
+    /// Either of the control keys are down.
+    /// When checking for keyboard shortcuts, consider using [`Self::command`] instead.
+    pub ctrl: bool,
+
+    /// Either of the shift keys are down.
+    pub shift: bool,
+
+    /// The Mac ⌘ Command key. Should always be set to `false` on other platforms.
+    pub mac_cmd: bool,
+
+    /// On Windows and Linux, set this to the same value as `ctrl`.
+    /// On Mac, this should be set whenever one of the ⌘ Command keys are down (same as `mac_cmd`).
+    /// This is so that egui can, for instance, select all text by checking for `command + A`
+    /// and it will work on both Mac and Windows.
+    pub command: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LCDJEvent {
+    Text(String),
+    Key(LCDJKeyEvent),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,19 +139,16 @@ mod tests {
             };
         }
 
-        test_case!("C-S", LCDJKeyCombination::Ctrl(LCDJKeyCode::Char('S')));
-        test_case!("A-S", LCDJKeyCombination::Alt(LCDJKeyCode::Char('S')));
-        test_case!("CA-S", LCDJKeyCombination::CtrlAlt(LCDJKeyCode::Char('S')));
-        test_case!("AS-S", LCDJKeyCombination::AltShift(LCDJKeyCode::Char('S')));
-        test_case!(
-            "CS-S",
-            LCDJKeyCombination::CtrlShift(LCDJKeyCode::Char('S'))
-        );
+        test_case!("C-S", LCDJKeyCombination::Ctrl(LCDJKey::Char('S')));
+        test_case!("A-S", LCDJKeyCombination::Alt(LCDJKey::Char('S')));
+        test_case!("CA-S", LCDJKeyCombination::CtrlAlt(LCDJKey::Char('S')));
+        test_case!("AS-S", LCDJKeyCombination::AltShift(LCDJKey::Char('S')));
+        test_case!("CS-S", LCDJKeyCombination::CtrlShift(LCDJKey::Char('S')));
         test_case!(
             "CAS-S",
-            LCDJKeyCombination::CtrlAltShift(LCDJKeyCode::Char('S'))
+            LCDJKeyCombination::CtrlAltShift(LCDJKey::Char('S'))
         );
-        test_case!("CAS-Up", LCDJKeyCombination::CtrlAltShift(LCDJKeyCode::Up));
+        test_case!("CAS-Up", LCDJKeyCombination::CtrlAltShift(LCDJKey::Up));
     }
 
     #[test]
@@ -140,8 +164,8 @@ mod tests {
         test_case!(
             "q o",
             MultipleKeyCombinations(vec![
-                LCDJKeyCombination::Single(LCDJKeyCode::Char('q')),
-                LCDJKeyCombination::Single(LCDJKeyCode::Char('o')),
+                LCDJKeyCombination::Single(LCDJKey::Char('q')),
+                LCDJKeyCombination::Single(LCDJKey::Char('o')),
             ])
         );
     }

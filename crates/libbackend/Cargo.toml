@@ -16,7 +16,6 @@ libwaveform.workspace = true
 assert_no_alloc.workspace = true
 better-panic = "0.3.0"
 crossbeam.workspace = true
-crossterm = "0.26.1"
 rand.workspace = true
 rtrb.workspace = true
 symphonia.workspace=true

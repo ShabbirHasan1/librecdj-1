@@ -8,7 +8,7 @@ use super::LCDJKeyCombination;
 
 /// Represents a key.
 #[derive(Debug, PartialOrd, PartialEq, Eq, Clone, Copy, Hash, Serialize, Deserialize)]
-pub enum LCDJKeyCode {
+pub enum LCDJKey {
     /// Backspace key.
     Backspace,
     /// Enter key.
@@ -69,12 +69,12 @@ pub enum LCDJKeyCode {
     Paste,
 }
 
-impl TryFrom<String> for LCDJKeyCode {
+impl TryFrom<String> for LCDJKey {
     type Error = KeyFromStrError;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         Ok(if value.len() == 1 {
-            LCDJKeyCode::Char(value.chars().nth(0).unwrap())
+            LCDJKey::Char(value.chars().nth(0).unwrap())
         } else if value.starts_with('F') && value.len() == 2 {
             let num = value.chars().nth(1).ok_or(KeyFromStrError)?;
             let num = num
@@ -82,47 +82,47 @@ impl TryFrom<String> for LCDJKeyCode {
                 .as_str()
                 .parse::<u8>()
                 .map_err(|_| KeyFromStrError)?;
-            LCDJKeyCode::F(num)
+            LCDJKey::F(num)
         } else if value == "Up" {
-            LCDJKeyCode::Up
+            LCDJKey::Up
         } else if value == "Down" {
-            LCDJKeyCode::Down
+            LCDJKey::Down
         } else if value == "Left" {
-            LCDJKeyCode::Left
+            LCDJKey::Left
         } else if value == "Right" {
-            LCDJKeyCode::Right
+            LCDJKey::Right
         } else if value == "Esc" {
-            LCDJKeyCode::Esc
+            LCDJKey::Esc
         } else if value == "Enter" {
-            LCDJKeyCode::Enter
+            LCDJKey::Enter
         } else if value == "PageUp" {
-            LCDJKeyCode::PageUp
+            LCDJKey::PageUp
         } else if value == "PageDown" {
-            LCDJKeyCode::PageDown
+            LCDJKey::PageDown
         } else if value == "PrintScreen" {
-            LCDJKeyCode::PrintScreen
+            LCDJKey::PrintScreen
         } else if value == "Insert" {
-            LCDJKeyCode::Insert
+            LCDJKey::Insert
         } else if value == "Backspace" {
-            LCDJKeyCode::Backspace
+            LCDJKey::Backspace
         } else if value == "Tab" {
-            LCDJKeyCode::Tab
+            LCDJKey::Tab
         } else if value == "Home" {
-            LCDJKeyCode::Home
+            LCDJKey::Home
         } else if value == "End" {
-            LCDJKeyCode::End
+            LCDJKey::End
         } else if value == "Delete" {
-            LCDJKeyCode::Delete
+            LCDJKey::Delete
         } else if value == "Spacebar" {
-            LCDJKeyCode::Char(' ')
+            LCDJKey::Char(' ')
         } else {
             return Err(KeyFromStrError);
         })
     }
 }
 
-impl From<LCDJKeyCode> for LCDJKeyCombination {
-    fn from(value: LCDJKeyCode) -> Self {
+impl From<LCDJKey> for LCDJKeyCombination {
+    fn from(value: LCDJKey) -> Self {
         LCDJKeyCombination::Single(value)
     }
 }

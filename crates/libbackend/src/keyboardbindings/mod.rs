@@ -3,11 +3,10 @@ mod key_code;
 mod key_combination;
 pub mod key_event;
 
-use crossterm::event::KeyCode;
 pub use key_code::*;
 use thiserror::Error;
 
-pub use crate::keyboardbindings::key_combination::LCDJKeyCombination;
+pub use crate::keyboardbindings::key_combination::{LCDJEvent, LCDJKeyCombination};
 
 pub use crate::keyboardbindings::LCDJKeyEventKind;
 use crate::{
@@ -305,7 +304,7 @@ impl From<BackendCommand> for KeyboardMappingCommand {
 mod tests {
     use libplayer::CueKind;
 
-    use crate::keyboardbindings::{action::DeckAction, key_code::LCDJKeyCode};
+    use crate::keyboardbindings::{action::DeckAction, key_code::LCDJKey};
 
     use super::*;
 
@@ -339,33 +338,33 @@ mod tests {
         };
 
         test_case(
-            LCDJKeyCombination::Single(LCDJKeyCode::Char('q')),
+            LCDJKeyCombination::Single(LCDJKey::Char('q')),
             LCDJKeyEventKind::Press,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Press, None),
             )]),
         );
         test_case(
-            LCDJKeyCombination::Single(LCDJKeyCode::Char('q')),
+            LCDJKeyCombination::Single(LCDJKey::Char('q')),
             LCDJKeyEventKind::Release,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Release, None),
             )]),
         );
         test_case(
-            LCDJKeyCombination::Single(LCDJKeyCode::Char('o')),
+            LCDJKeyCombination::Single(LCDJKey::Char('o')),
             LCDJKeyEventKind::Release,
             Some(vec![KeyboardMappingCommand::SelectedDeck(
                 PlayerCommand::Cue(CueKind::Release, None),
             )]),
         );
         test_case(
-            LCDJKeyCombination::Single(LCDJKeyCode::Char('x')),
+            LCDJKeyCombination::Single(LCDJKey::Char('x')),
             LCDJKeyEventKind::Press,
             None,
         );
         test_case(
-            LCDJKeyCombination::Single(LCDJKeyCode::Char('z')),
+            LCDJKeyCombination::Single(LCDJKey::Char('z')),
             LCDJKeyEventKind::Press,
             Some(
                 DeckAction::Cue
@@ -376,7 +375,7 @@ mod tests {
             ),
         );
         test_case(
-            LCDJKeyCombination::Single(LCDJKeyCode::F(1)),
+            LCDJKeyCombination::Single(LCDJKey::F(1)),
             LCDJKeyEventKind::Press,
             Some(
                 DeckAction::Select

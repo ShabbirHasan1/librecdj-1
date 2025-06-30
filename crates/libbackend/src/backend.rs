@@ -19,7 +19,7 @@ use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
     command::Command,
     keyboardbindings::{
-        key_event::LCDJKeyEvent, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination,
+        key_event::LCDJKeyEvent, KeyboardBindings, LCDJEvent, LCDJKey, LCDJKeyCombination,
     },
     library::{Library, LibraryCommand, LibraryEvent},
     state::{MainMenuState, PopupResult, PopupState, PopupTrait, Screen, State, WaveformMode},
@@ -400,10 +400,10 @@ impl Backend {
         )
     }
 
-    pub fn on_key(&mut self, key: LCDJKeyEvent) -> bool {
-        debug!("on_key: key_event={key:?}");
+    pub fn on_event(&mut self, event: LCDJEvent) -> bool {
+        debug!("on_event: event={event:?}");
         if let Some(mut popup) = self.state.popup.take() {
-            let interaction_result = popup.on_interaction(self, &key);
+            let interaction_result = popup.on_event(self, &event);
             match interaction_result {
                 PopupResult::Continue => self.state.popup = Some(popup),
                 PopupResult::Close => {}
@@ -414,77 +414,79 @@ impl Backend {
 
         // Some basic keys that we prioritize over the keybindings
         // for now
-        'handle_by_keybinding: {
-            match key.combination() {
-                LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
-                    if self.state.popup.is_none() {
-                        self.state.popup = Some(PopupState::MainMenu(MainMenuState::default()));
-                    } else {
-                        self.state.popup = None;
-                    }
-                }
-                LCDJKeyCombination::Single(LCDJKeyCode::Enter) if key.is_press() => {
-                    // Load track to deck
-                    self.library_command(LibraryCommand::Move {
-                        load: Some((self.selected_deck(), false)),
-                        position: crate::library::Position::Relative(0),
-                    });
-                }
-                LCDJKeyCombination::Single(LCDJKeyCode::Up)
-                | LCDJKeyCombination::Single(LCDJKeyCode::Down)
-                | LCDJKeyCombination::Single(LCDJKeyCode::Left)
-                | LCDJKeyCombination::Single(LCDJKeyCode::Right)
-                | LCDJKeyCombination::Single(LCDJKeyCode::PageUp)
-                | LCDJKeyCombination::Single(LCDJKeyCode::PageDown)
-                    if key.is_press_or_repeat() =>
-                {
-                    let action = {
-                        match key.combination() {
-                            LCDJKeyCombination::Single(LCDJKeyCode::Left) => LibraryCommand::Back,
-                            LCDJKeyCombination::Single(LCDJKeyCode::Right) => {
-                                LibraryCommand::Select { load: None }
-                            }
-                            LCDJKeyCombination::Ctrl(LCDJKeyCode::Up) => LibraryCommand::Move {
-                                position: crate::library::Position::Relative(-1),
-                                load: Some((self.selected_deck(), true)),
-                            },
-                            LCDJKeyCombination::Single(LCDJKeyCode::Up) => LibraryCommand::Move {
-                                position: crate::library::Position::Relative(-1),
-                                load: None,
-                            },
-                            LCDJKeyCombination::Single(LCDJKeyCode::Down) => LibraryCommand::Move {
-                                position: crate::library::Position::Relative(1),
-                                load: None,
-                            },
-                            LCDJKeyCombination::Ctrl(LCDJKeyCode::Down) => LibraryCommand::Move {
-                                position: crate::library::Position::Relative(1),
-                                load: Some((self.selected_deck(), true)),
-                            },
-                            _ => break 'handle_by_keybinding,
+        if let LCDJEvent::Key(key) = &event {
+            'handle_by_keybinding: {
+                match key.combination() {
+                    LCDJKeyCombination::Single(LCDJKey::Esc) if key.is_press() => {
+                        if self.state.popup.is_none() {
+                            self.state.popup = Some(PopupState::MainMenu(MainMenuState::default()));
+                        } else {
+                            self.state.popup = None;
                         }
-                    };
-                    self.library.dispatch(action).expect("Dispatch failed");
+                    }
+                    LCDJKeyCombination::Single(LCDJKey::Enter) if key.is_press() => {
+                        // Load track to deck
+                        self.library_command(LibraryCommand::Move {
+                            load: Some((self.selected_deck(), false)),
+                            position: crate::library::Position::Relative(0),
+                        });
+                    }
+                    LCDJKeyCombination::Single(LCDJKey::Up)
+                    | LCDJKeyCombination::Single(LCDJKey::Down)
+                    | LCDJKeyCombination::Single(LCDJKey::Left)
+                    | LCDJKeyCombination::Single(LCDJKey::Right)
+                    | LCDJKeyCombination::Single(LCDJKey::PageUp)
+                    | LCDJKeyCombination::Single(LCDJKey::PageDown)
+                        if key.is_press_or_repeat() =>
+                    {
+                        let action = {
+                            match key.combination() {
+                                LCDJKeyCombination::Single(LCDJKey::Left) => LibraryCommand::Back,
+                                LCDJKeyCombination::Single(LCDJKey::Right) => {
+                                    LibraryCommand::Select { load: None }
+                                }
+                                LCDJKeyCombination::Ctrl(LCDJKey::Up) => LibraryCommand::Move {
+                                    position: crate::library::Position::Relative(-1),
+                                    load: Some((self.selected_deck(), true)),
+                                },
+                                LCDJKeyCombination::Single(LCDJKey::Up) => LibraryCommand::Move {
+                                    position: crate::library::Position::Relative(-1),
+                                    load: None,
+                                },
+                                LCDJKeyCombination::Single(LCDJKey::Down) => LibraryCommand::Move {
+                                    position: crate::library::Position::Relative(1),
+                                    load: None,
+                                },
+                                LCDJKeyCombination::Ctrl(LCDJKey::Down) => LibraryCommand::Move {
+                                    position: crate::library::Position::Relative(1),
+                                    load: Some((self.selected_deck(), true)),
+                                },
+                                _ => break 'handle_by_keybinding,
+                            }
+                        };
+                        self.library.dispatch(action).expect("Dispatch failed");
+                    }
+                    _ => (),
                 }
-                _ => (),
             }
-        }
 
-        let event_kind = key.kind();
-        let key_combination = key.combination();
-        let selected_deck = self.selected_deck();
+            let event_kind = key.kind();
+            let key_combination = key.combination();
+            let selected_deck = self.selected_deck();
 
-        debug!("on_key combination={key_combination:?} kind={event_kind:?}");
-        let commands = self
-            .keyboard_bindings
-            .on_key_combination(key_combination, event_kind)
-            .map(|kcmds| {
-                kcmds
-                    .into_iter()
-                    .map(|kcmd| kcmd.into_command(selected_deck))
-            });
-        if let Some(commands) = commands {
-            for command in commands.into_iter() {
-                self.command(command);
+            debug!("on_key combination={key_combination:?} kind={event_kind:?}");
+            let commands = self
+                .keyboard_bindings
+                .on_key_combination(key_combination, event_kind)
+                .map(|kcmds| {
+                    kcmds
+                        .into_iter()
+                        .map(|kcmd| kcmd.into_command(selected_deck))
+                });
+            if let Some(commands) = commands {
+                for command in commands.into_iter() {
+                    self.command(command);
+                }
             }
         }
         false

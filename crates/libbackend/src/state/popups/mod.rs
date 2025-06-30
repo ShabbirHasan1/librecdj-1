@@ -23,7 +23,7 @@ pub use move_to_section::MoveToSectionState;
 
 use crate::{
     backend::Backend,
-    keyboardbindings::key_event::LCDJKeyEvent,
+    keyboardbindings::{key_event::LCDJKeyEvent, LCDJEvent},
     library::{LibraryItem, M3USections},
 };
 
@@ -120,14 +120,14 @@ impl PopupState {
 }
 
 impl PopupTrait for PopupState {
-    fn on_interaction(&mut self, backend: &mut Backend, event: &LCDJKeyEvent) -> PopupResult {
+    fn on_event(&mut self, backend: &mut Backend, event: &LCDJEvent) -> PopupResult {
         match self {
-            PopupState::MainMenu(main_menu) => main_menu.on_interaction(backend, event),
-            PopupState::DeletePlaylistItem(del) => del.on_interaction(backend, event),
-            PopupState::JumpToM3USection(jmp) => jmp.on_interaction(backend, event),
-            PopupState::AddToPlaylist(atp) => atp.on_interaction(backend, event),
-            PopupState::MoveToM3USection(mtms) => mtms.on_interaction(backend, event),
-            PopupState::EditMetadata(ems) => ems.on_interaction(backend, event),
+            PopupState::MainMenu(main_menu) => main_menu.on_event(backend, event),
+            PopupState::DeletePlaylistItem(del) => del.on_event(backend, event),
+            PopupState::JumpToM3USection(jmp) => jmp.on_event(backend, event),
+            PopupState::AddToPlaylist(atp) => atp.on_event(backend, event),
+            PopupState::MoveToM3USection(mtms) => mtms.on_event(backend, event),
+            PopupState::EditMetadata(ems) => ems.on_event(backend, event),
         }
     }
 }
@@ -138,7 +138,7 @@ pub enum PopupResult {
 }
 
 pub trait PopupTrait {
-    fn on_interaction(&mut self, backend: &mut Backend, key: &LCDJKeyEvent) -> PopupResult {
+    fn on_event(&mut self, backend: &mut Backend, event: &LCDJEvent) -> PopupResult {
         debug!("PopupTrait default impl");
         PopupResult::Continue
     }

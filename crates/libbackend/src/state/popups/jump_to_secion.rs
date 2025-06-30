@@ -1,5 +1,6 @@
 use crate::{
-    keyboardbindings::{LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind},
+    backend::Backend,
+    keyboardbindings::{LCDJEvent, LCDJKey, LCDJKeyCombination},
     library::{LibraryCommand, Position},
     state::virtual_list::VirtualList,
 };
@@ -12,29 +13,27 @@ pub struct JumpToSectionState {
 }
 
 impl PopupTrait for JumpToSectionState {
-    fn on_interaction(
-        &mut self,
-        backend: &mut crate::backend::Backend,
-        event: &crate::keyboardbindings::key_event::LCDJKeyEvent,
-    ) -> super::PopupResult {
-        if event.is_press_or_repeat() {
-            match event.combination() {
-                LCDJKeyCombination::Single(LCDJKeyCode::Esc) => {
-                    return PopupResult::Close;
-                }
-                LCDJKeyCombination::Single(LCDJKeyCode::Up) => self.vlist.select_relative(-1),
-                LCDJKeyCombination::Single(LCDJKeyCode::Down) => self.vlist.select_relative(1),
-                LCDJKeyCombination::Single(LCDJKeyCode::Enter) => {
-                    let selected_section_id = self.vlist.selected();
+    fn on_event(&mut self, backend: &mut Backend, event: &LCDJEvent) -> super::PopupResult {
+        if let LCDJEvent::Key(key) = event {
+            if key.is_press_or_repeat() {
+                match key.combination() {
+                    LCDJKeyCombination::Single(LCDJKey::Esc) => {
+                        return PopupResult::Close;
+                    }
+                    LCDJKeyCombination::Single(LCDJKey::Up) => self.vlist.select_relative(-1),
+                    LCDJKeyCombination::Single(LCDJKey::Down) => self.vlist.select_relative(1),
+                    LCDJKeyCombination::Single(LCDJKey::Enter) => {
+                        let selected_section_id = self.vlist.selected();
 
-                    backend.library_command(LibraryCommand::Move {
-                        position: Position::StartOfSection(selected_section_id.1),
-                        load: None,
-                    });
-                    return PopupResult::Close;
-                }
+                        backend.library_command(LibraryCommand::Move {
+                            position: Position::StartOfSection(selected_section_id.1),
+                            load: None,
+                        });
+                        return PopupResult::Close;
+                    }
 
-                _ => (),
+                    _ => (),
+                }
             }
         }
 

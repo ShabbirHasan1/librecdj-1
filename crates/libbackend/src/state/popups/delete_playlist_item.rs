@@ -1,5 +1,6 @@
 use crate::{
-    keyboardbindings::{LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind},
+    backend::Backend,
+    keyboardbindings::{LCDJEvent, LCDJKey, LCDJKeyCombination, LCDJKeyEventKind},
     library::LibraryCommand,
 };
 
@@ -12,21 +13,19 @@ pub struct DeletePlaylistItemState {
 }
 
 impl PopupTrait for DeletePlaylistItemState {
-    fn on_interaction(
-        &mut self,
-        backend: &mut crate::backend::Backend,
-        event: &crate::keyboardbindings::key_event::LCDJKeyEvent,
-    ) -> super::PopupResult {
-        if event.kind() == &LCDJKeyEventKind::Press {
-            match event.combination() {
-                LCDJKeyCombination::Single(LCDJKeyCode::Enter) => {
-                    backend.library_command(LibraryCommand::RemoveItem);
-                    return PopupResult::Close;
+    fn on_event(&mut self, backend: &mut Backend, event: &LCDJEvent) -> PopupResult {
+        if let LCDJEvent::Key(key) = event {
+            if key.kind() == &LCDJKeyEventKind::Press {
+                match key.combination() {
+                    LCDJKeyCombination::Single(LCDJKey::Enter) => {
+                        backend.library_command(LibraryCommand::RemoveItem);
+                        return PopupResult::Close;
+                    }
+                    LCDJKeyCombination::Single(LCDJKey::Esc) => {
+                        return PopupResult::Close;
+                    }
+                    _ => (),
                 }
-                LCDJKeyCombination::Single(LCDJKeyCode::Esc) => {
-                    return PopupResult::Close;
-                }
-                _ => (),
             }
         }
 

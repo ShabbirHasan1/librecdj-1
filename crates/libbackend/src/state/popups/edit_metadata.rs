@@ -4,7 +4,10 @@ use libmetadata::{read_metadata, Metadata};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::{FromPrimitive, ToPrimitive};
 
-use crate::keyboardbindings::{LCDJKeyCode, LCDJKeyCombination};
+use crate::{
+    backend::Backend,
+    keyboardbindings::{LCDJEvent, LCDJKey, LCDJKeyCombination},
+};
 
 use super::{PopupResult, PopupTrait};
 
@@ -143,11 +146,7 @@ impl Into<Metadata> for &EditMetadataState {
 }
 
 impl PopupTrait for EditMetadataState {
-    fn on_interaction(
-        &mut self,
-        backend: &mut crate::backend::Backend,
-        key: &crate::keyboardbindings::key_event::LCDJKeyEvent,
-    ) -> super::PopupResult {
+    fn on_event(&mut self, backend: &mut Backend, event: &LCDJEvent) -> PopupResult {
         fn char_pos_to_byte_pos(s: &str, char_pos: usize) -> usize {
             s.char_indices().nth(char_pos).expect("Invalid char pos").0
         }
@@ -155,7 +154,7 @@ impl PopupTrait for EditMetadataState {
             let remove_byte_pos = char_pos_to_byte_pos(&s, char_pos);
             s.remove(remove_byte_pos)
         };
-        let mut insert_char = |ch: char| {
+        let insert_char = |ch: char| {
             let focused_item = self.focused_item();
             let insert_byte_pos = char_pos_to_byte_pos(&focused_item.value, focused_item.cursor);
             focused_item.value.insert(insert_byte_pos, ch);
@@ -165,84 +164,81 @@ impl PopupTrait for EditMetadataState {
                 .min(focused_item.value.len());
         };
 
-        match key.combination() {
-            LCDJKeyCombination::Single(LCDJKeyCode::Esc) if key.is_press() => {
-                return PopupResult::Close;
+        match event {
+            LCDJEvent::Text(text) => {
+                text.chars().into_iter().for_each(insert_char);
             }
-            LCDJKeyCombination::Single(LCDJKeyCode::Tab)
-            | LCDJKeyCombination::Single(LCDJKeyCode::Down)
-                if key.is_press() =>
-            {
-                self.focus = self.focus.shift(1);
-            }
-            LCDJKeyCombination::Shift(LCDJKeyCode::Tab)
-            | LCDJKeyCombination::Single(LCDJKeyCode::Up)
-                if key.is_press() =>
-            {
-                self.focus = self.focus.shift(-1);
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::Left) if key.is_press() => {
-                let focused_item = self.focused_item();
-                focused_item.cursor = focused_item.cursor.saturating_sub(1).max(0);
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::Right) if key.is_press() => {
-                let focused_item = self.focused_item();
-                focused_item.cursor = focused_item
-                    .cursor
-                    .saturating_add(1)
-                    .min(focused_item.value.len());
-            }
-            LCDJKeyCombination::Shift(LCDJKeyCode::Char(ch)) if key.is_press() => {
-                for ch in ch.to_uppercase().into_iter() {
-                    insert_char(ch)
+            LCDJEvent::Key(key) => match key.combination() {
+                LCDJKeyCombination::Single(LCDJKey::Esc) if key.is_press() => {
+                    return PopupResult::Close;
                 }
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::NumPad(num)) if key.is_press() => {
-                insert_char(char::from_digit(*num as u32, 10).unwrap())
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::Char(ch)) if key.is_press() => insert_char(*ch),
-            LCDJKeyCombination::Single(LCDJKeyCode::Backspace) if key.is_press() => {
-                let focused_item = self.focused_item();
-                if focused_item.cursor > 0 {
-                    string_remove_at_char_pos(&mut focused_item.value, focused_item.cursor - 1);
-                    focused_item.cursor -= 1;
+                LCDJKeyCombination::Single(LCDJKey::Tab)
+                | LCDJKeyCombination::Single(LCDJKey::Down)
+                    if key.is_press() =>
+                {
+                    self.focus = self.focus.shift(1);
                 }
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::Delete) if key.is_press() => {
-                let focused_item = self.focused_item();
-                if focused_item.cursor < focused_item.value.len() {
-                    string_remove_at_char_pos(&mut focused_item.value, focused_item.cursor);
+                LCDJKeyCombination::Shift(LCDJKey::Tab)
+                | LCDJKeyCombination::Single(LCDJKey::Up)
+                    if key.is_press() =>
+                {
+                    self.focus = self.focus.shift(-1);
                 }
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::Enter) if key.is_press() => {
-                let metadata: Metadata = self.as_metadata();
-                let path = self.path.clone();
-                backend.library_command(crate::library::LibraryCommand::WriteMetadata {
-                    path,
-                    metadata,
-                });
-                return PopupResult::Close;
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::Home) if key.is_press() => {
-                let focused_item = self.focused_item();
-                focused_item.cursor = 0;
-            }
-            LCDJKeyCombination::Single(LCDJKeyCode::End) if key.is_press() => {
-                let focused_item = self.focused_item();
-                focused_item.cursor = focused_item.value.len();
-            }
-            LCDJKeyCombination::Ctrl(LCDJKeyCode::Right) if key.is_press() => {
-                let focused_item = self.focused_item();
-                focused_item.cursor =
-                    cursor_next_word(&focused_item.value, focused_item.cursor, false);
-            }
-            LCDJKeyCombination::Ctrl(LCDJKeyCode::Left) if key.is_press() => {
-                let focused_item = self.focused_item();
-                focused_item.cursor =
-                    cursor_next_word(&focused_item.value, focused_item.cursor, true);
-            }
-            _ => (),
+                LCDJKeyCombination::Single(LCDJKey::Left) if key.is_press() => {
+                    let focused_item = self.focused_item();
+                    focused_item.cursor = focused_item.cursor.saturating_sub(1).max(0);
+                }
+                LCDJKeyCombination::Single(LCDJKey::Right) if key.is_press() => {
+                    let focused_item = self.focused_item();
+                    focused_item.cursor = focused_item
+                        .cursor
+                        .saturating_add(1)
+                        .min(focused_item.value.len());
+                }
+                LCDJKeyCombination::Single(LCDJKey::Backspace) if key.is_press() => {
+                    let focused_item = self.focused_item();
+                    if focused_item.cursor > 0 {
+                        string_remove_at_char_pos(&mut focused_item.value, focused_item.cursor - 1);
+                        focused_item.cursor -= 1;
+                    }
+                }
+                LCDJKeyCombination::Single(LCDJKey::Delete) if key.is_press() => {
+                    let focused_item = self.focused_item();
+                    if focused_item.cursor < focused_item.value.len() {
+                        string_remove_at_char_pos(&mut focused_item.value, focused_item.cursor);
+                    }
+                }
+                LCDJKeyCombination::Single(LCDJKey::Enter) if key.is_press() => {
+                    let metadata: Metadata = self.as_metadata();
+                    let path = self.path.clone();
+                    backend.library_command(crate::library::LibraryCommand::WriteMetadata {
+                        path,
+                        metadata,
+                    });
+                    return PopupResult::Close;
+                }
+                LCDJKeyCombination::Single(LCDJKey::Home) if key.is_press() => {
+                    let focused_item = self.focused_item();
+                    focused_item.cursor = 0;
+                }
+                LCDJKeyCombination::Single(LCDJKey::End) if key.is_press() => {
+                    let focused_item = self.focused_item();
+                    focused_item.cursor = focused_item.value.len();
+                }
+                LCDJKeyCombination::Ctrl(LCDJKey::Right) if key.is_press() => {
+                    let focused_item = self.focused_item();
+                    focused_item.cursor =
+                        cursor_next_word(&focused_item.value, focused_item.cursor, false);
+                }
+                LCDJKeyCombination::Ctrl(LCDJKey::Left) if key.is_press() => {
+                    let focused_item = self.focused_item();
+                    focused_item.cursor =
+                        cursor_next_word(&focused_item.value, focused_item.cursor, true);
+                }
+                _ => (),
+            },
         }
+
         PopupResult::Continue
     }
 }

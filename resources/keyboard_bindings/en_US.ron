@@ -6,7 +6,7 @@
         "Q": Action(Selected(CueReset)),
 
         // Play
-        "w W": Action(Selected(Play)),
+        "w S-w": Action(Selected(Play)),
 
         // Nudging
         "a": Action(Selected(Nudge(Backward, Big))),
@@ -26,13 +26,13 @@
 
         // Set Beat loop
         "i": Action(Selected(BeatLoop( +1))),
-        "I": Action(Selected(BeatLoop( -1))),
+        "S-i": Action(Selected(BeatLoop( -1))),
         "o": Action(Selected(BeatLoop( +2))),
-        "O": Action(Selected(BeatLoop( -2))),
+        "S-o": Action(Selected(BeatLoop( -2))),
         "p": Action(Selected(BeatLoop( +4))),
-        "P": Action(Selected(BeatLoop( -4))),
+        "S-p": Action(Selected(BeatLoop( -4))),
         "[": Action(Selected(BeatLoop( +8))),
-        "{": Action(Selected(BeatLoop( -8))),
+        "S-{": Action(Selected(BeatLoop( -8))),
         "]": Action(Selected(BeatLoop(+32))),
         "}": Action(Selected(BeatLoop(-32))),
 
