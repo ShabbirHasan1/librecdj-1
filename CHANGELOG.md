@@ -18,6 +18,7 @@
 
 ### Gui
 - fix virtuallist not using full height
+- fix egui not starting on old systems
 
 ## v0.5.2 -- 31.05.2025
 

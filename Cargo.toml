@@ -98,7 +98,9 @@ path-clean = "1.0"
 chrono = "0.4.38"
 
 # gui
-eframe = { version="0.31.0", features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"], default-features = false, git="https://github.com/obsoleszenz/egui.git", branch="feat_egui_event_key_include_text_0_31_1" }
+	# features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"],
+	# default-features = false,
+eframe = { version="0.31.0", features=["accesskit"], git="https://github.com/obsoleszenz/egui.git", branch="feat_egui_event_key_include_text_0_31_1" }
 # egui_plot = "0.31.0"
 egui_extras = "0.31.0"
 egui_flex = "0.1.1"
