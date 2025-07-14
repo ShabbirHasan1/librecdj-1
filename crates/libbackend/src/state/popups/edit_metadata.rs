@@ -148,9 +148,6 @@ impl PopupTrait for EditMetadataState {
         backend: &mut crate::backend::Backend,
         key: &crate::keyboardbindings::key_event::LCDJKeyEvent,
     ) -> super::PopupResult {
-        fn char_pos_to_byte_pos(s: &str, char_pos: usize) -> usize {
-            s.char_indices().nth(char_pos).expect("Invalid char pos").0
-        }
         let string_remove_at_char_pos = |s: &mut String, char_pos: usize| {
             let remove_byte_pos = char_pos_to_byte_pos(&s, char_pos);
             s.remove(remove_byte_pos)
@@ -279,4 +276,30 @@ fn cursor_next_word(text: &str, cursor: usize, reverse: bool) -> usize {
         new_cursor = (new_cursor + 1).min(text.len());
     }
     new_cursor
+}
+
+fn char_pos_to_byte_pos(s: &str, char_pos: usize) -> usize {
+    match s.char_indices().nth(char_pos).map(|ci| ci.0) {
+        Some(x) => x,
+        None => match s.char_indices().last().map(|ci| ci.0) {
+            Some(x) => x + 1,
+            None => 0,
+        },
+    }
+}
+
+#[cfg(test)]
+
+mod tests {
+    use super::char_pos_to_byte_pos;
+    #[test]
+    fn test_char_pos_to_byte_pos() {
+        macro_rules! test_case {
+            ($s: expr, $char_pos: expr, $assert: expr) => {
+                assert_eq!(char_pos_to_byte_pos($s, $char_pos), $assert);
+            };
+        }
+
+        test_case!("", 0, 0);
+    }
 }

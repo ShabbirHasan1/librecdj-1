@@ -7,10 +7,11 @@
 
 ### Backend
 - keyhandling: Fix if a key combination results in a character, that we emit the proper key event
-- mappings: Update en_US.ron keyboard mapping
+- mappings: Update `en_US.ron` keyboard mapping
+- fix panic in `char_pos_to_byte_pos`
 
 ### libplayer
-- fix panic because of wrong bound checks in get_sample_or_zero
+- fix panic because of wrong bound checks in `get_sample_or_zero`
 
 ## v0.5.2 -- 31.05.2025
 
