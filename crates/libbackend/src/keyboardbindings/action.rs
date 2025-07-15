@@ -1,3 +1,4 @@
+use num_traits::Float;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -66,6 +67,7 @@ pub enum DeckAction {
     Play,
     Nudge(Direction, NudgeSize),
     Tempo(TempoKind),
+    /// Use negative beat sizes for reverse loops
     BeatLoop(f32),
     ToggleLoop,
     BeatJump(f32),
@@ -106,9 +108,13 @@ impl DeckAction {
             }
 
             DeckAction::BeatLoop(size) => vec![IfPress(
-                Loop(Set(Enable, LoopSize::Relative(Beat(size))))
-                    .with_deck(deck)
-                    .into(),
+                Loop(Set(
+                    Enable,
+                    LoopSize::Relative(Beat(size.abs())),
+                    Direction::from_is_forward(size.is_sign_positive()),
+                ))
+                .with_deck(deck)
+                .into(),
             )],
             DeckAction::ToggleLoop => vec![IfPress(Loop(Enabled(Toggle)).with_deck(deck).into())],
             DeckAction::BeatJump(size) => {

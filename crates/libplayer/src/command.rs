@@ -48,8 +48,6 @@ pub enum PlayerCommand {
 #[derive(Debug, Copy, Clone, Deserialize, Serialize, PartialEq)]
 pub enum Unit {
     /// Time unit in beats.
-    /// As [`libplayer`] doesn't hold information about the bpm of the currently
-    /// loaded song, you need to pass it with this unit.
     Beat(f32),
     /// Time unit in samples.
     // TODO: Is this in relation to the original sample rate of the
@@ -150,13 +148,20 @@ pub enum Direction {
 
 impl Direction {
     pub fn is_reverse(&self) -> bool {
-        matches!(self, Self::Backward)
+        *self == Self::Backward
     }
 
-    pub fn from_bool(is_forward: bool) -> Self {
+    pub fn from_is_forward(is_forward: bool) -> Self {
         match is_forward {
             true => Direction::Forward,
             false => Direction::Backward,
+        }
+    }
+
+    pub fn from_is_backward(is_backward: bool) -> Self {
+        match is_backward {
+            true => Direction::Backward,
+            false => Direction::Forward,
         }
     }
 
@@ -216,10 +221,13 @@ pub enum LoopSize {
 pub enum LoopKind {
     /// Set a new loop
     /// With conditional this can be immediatly enabled/disabled
-    Set(Conditional, LoopSize),
+    /// Direction specifies if you want to have the
+    /// loop in front of the playhead ([`Direction::Forward`]) or
+    /// behind ([`Direction::Backward`])
+    Set(Conditional, LoopSize, Direction),
 
     /// Resize an existing Loop
-    Resize(ResizeKind),
+    Resize(ResizeKind, Direction),
 
     /// Enable/Disable/Toggle the current loop
     Enabled(Conditional),
@@ -245,5 +253,5 @@ pub enum BeatSizeKind {
         with_loop: bool,
     },
     SetLoop(Direction),
-    Resize(ResizeKind),
+    Resize(ResizeKind, Direction),
 }
