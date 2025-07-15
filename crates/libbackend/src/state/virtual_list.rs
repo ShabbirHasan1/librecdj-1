@@ -37,7 +37,7 @@ impl<T> VirtualList<T> {
         let half_fitting_items = count_fitting_items / 2;
         let selected = self.selected as i64;
         let start = selected - half_fitting_items as i64;
-        let end = selected - 1 + half_fitting_items as i64;
+        let end = selected + half_fitting_items as i64;
         start..=end
     }
 }

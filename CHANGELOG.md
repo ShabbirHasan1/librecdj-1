@@ -13,6 +13,9 @@
 ### libplayer
 - fix panic because of wrong bound checks in `get_sample_or_zero`
 
+### Gui
+- fix virtuallist not using full height
+
 ## v0.5.2 -- 31.05.2025
 
 ### General
