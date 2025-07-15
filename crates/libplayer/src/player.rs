@@ -7,7 +7,7 @@ use crate::{
     command::{Direction, Position, TempoKind},
     queue::Queue,
     ramping::Ramping,
-    resampler::{Resampler, MAX_TEMPO_RATIO, MIN_TEMPO_RATIO},
+    resampler::Resampler,
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
@@ -528,6 +528,7 @@ impl Player {
     }
 
     /// Pushed an command with it's timestamp to the internal [`TimeQueue`]
+    /// To see what effects a [`PlayerCommand`] has, have a look into [`Self::apply_command`]
     pub fn command(&mut self, time: u32, command: PlayerCommand) {
         self.command_queue.push_back((time as usize, command))
     }
@@ -766,7 +767,7 @@ impl Player {
                 }
             },
             PlayerCommand::Loop(loop_kind) => match loop_kind {
-                LoopKind::Set(conditional, loop_position) => {
+                LoopKind::Set(conditional, loop_position, direction) => {
                     let sample_rate = match self.state.file_info {
                         Some(file_info) => file_info.sample_rate,
                         None => {
@@ -790,16 +791,19 @@ impl Player {
                         LoopSize::Absolute { position, length } => {
                             let loop_length_sample =
                                 length.to_sample(sample_rate, self.state.initial_bpm());
-                            let (start, end) = if loop_length_sample > 0 {
-                                let start =
-                                    position.to_sample(sample_rate, self.state.initial_bpm());
-                                let end =
-                                    start + length.to_sample(sample_rate, self.state.initial_bpm());
-                                (start, end)
-                            } else {
-                                let end = position.to_sample(sample_rate, self.state.initial_bpm());
-                                let start = end - loop_length_sample.abs();
-                                (start, end)
+                            let position_sample =
+                                position.to_sample(sample_rate, self.state.initial_bpm());
+                            let (start, end) = match direction {
+                                Direction::Backward => {
+                                    let start = position_sample;
+                                    let end = start + loop_length_sample;
+                                    (start, end)
+                                }
+                                Direction::Forward => {
+                                    let end = position_sample;
+                                    let start = end - loop_length_sample.abs();
+                                    (start, end)
+                                }
                             };
                             self.state.looping = Some(LoopState {
                                 start,
@@ -810,14 +814,17 @@ impl Player {
                         LoopSize::Relative(length) => {
                             let loop_length_sample =
                                 length.to_sample(sample_rate, self.state.initial_bpm());
-                            let (start, end) = if loop_length_sample > 0 {
-                                let start = self.state.playhead_samples;
-                                let end = start.saturating_add(loop_length_sample);
-                                (start, end)
-                            } else {
-                                let end = self.state.playhead_samples;
-                                let start = end.saturating_sub(loop_length_sample.abs());
-                                (start, end)
+                            let (start, end) = match direction {
+                                Direction::Backward => {
+                                    let end = self.state.playhead_samples;
+                                    let start = end.saturating_sub(loop_length_sample.abs());
+                                    (start, end)
+                                }
+                                Direction::Forward => {
+                                    let start = self.state.playhead_samples;
+                                    let end = start.saturating_add(loop_length_sample);
+                                    (start, end)
+                                }
                             };
                             self.state.looping = Some(LoopState {
                                 start,
@@ -843,7 +850,7 @@ impl Player {
                 LoopKind::Remove => {
                     self.state.looping.take();
                 }
-                LoopKind::Resize(resize_kind) => {
+                LoopKind::Resize(resize_kind, direction) => {
                     let initial_bpm = self.state.initial_bpm();
                     if let Some(loop_state) = self.state.looping.as_mut() {
                         match resize_kind {
@@ -851,7 +858,14 @@ impl Player {
                             ResizeKind::Multiply(multiplier) => {
                                 let length =
                                     (loop_state.end - loop_state.start) as f64 * multiplier;
-                                loop_state.end = loop_state.start + length as i64;
+                                match direction {
+                                    Direction::Backward => {
+                                        loop_state.start = loop_state.end - length as i64;
+                                    }
+                                    Direction::Forward => {
+                                        loop_state.end = loop_state.start + length as i64;
+                                    }
+                                }
                             }
                             ResizeKind::Length(length) => {
                                 let sample_rate = match self.state.file_info {
@@ -862,8 +876,16 @@ impl Player {
                                     }
                                 };
 
-                                loop_state.end =
-                                    loop_state.start + length.to_sample(sample_rate, initial_bpm);
+                                match direction {
+                                    Direction::Backward => {
+                                        loop_state.end = loop_state.end
+                                            - length.to_sample(sample_rate, initial_bpm);
+                                    }
+                                    Direction::Forward => {
+                                        loop_state.end = loop_state.start
+                                            + length.to_sample(sample_rate, initial_bpm);
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -1026,7 +1048,7 @@ impl Player {
                         self.apply_command(PlayerCommand::Seek(Position::Relative(jump_beats)))
                     }
                 }
-                BeatSizeKind::Resize(resize_kind) => {
+                BeatSizeKind::Resize(resize_kind, direction) => {
                     let beat_size = match resize_kind {
                         ResizeKind::Multiply(factor) => self.state.beat_size * factor as f32,
                         ResizeKind::Length(length) => {
@@ -1040,14 +1062,18 @@ impl Player {
                     };
                     self.state.beat_size = beat_size;
                     if self.state.looping.is_some() {
-                        self.apply_command(PlayerCommand::Loop(LoopKind::Resize(resize_kind)));
+                        self.apply_command(PlayerCommand::Loop(LoopKind::Resize(
+                            resize_kind,
+                            direction,
+                        )));
                     }
                 }
                 BeatSizeKind::SetLoop(direction) => {
-                    let length = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
+                    let length = Unit::Beat(self.state.beat_size);
                     self.apply_command(PlayerCommand::Loop(LoopKind::Set(
                         Conditional::Enable,
                         LoopSize::Relative(length),
+                        direction,
                     )))
                 }
             },

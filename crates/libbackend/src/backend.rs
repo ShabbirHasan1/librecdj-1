@@ -1,6 +1,6 @@
 use libplayer::{
-    BeatPosition, Conditional, LoopKind, LoopSize, PlayerCommand, PlayerStateMetadata, Position,
-    TempoKind, Unit,
+    BeatPosition, Conditional, Direction, LoopKind, LoopSize, PlayerCommand, PlayerStateMetadata,
+    Position, TempoKind, Unit,
 };
 use rtrb::{Consumer, Producer};
 use serde::{Deserialize, Serialize};
@@ -280,45 +280,6 @@ impl Backend {
         }
     }
 
-    pub fn play_pause(&mut self, deck_index: usize) {
-        self.to_audio_mpsc_tx
-            .send(AudioEngineCommand::Deck {
-                index: deck_index,
-                time: 0,
-                command: PlayerCommand::Play(None, None),
-            })
-            .expect("GUI to audio channel full!");
-    }
-
-    pub fn seek(&mut self, deck_index: usize, diff_seconds: f32) {
-        self.to_audio_mpsc_tx
-            .send(AudioEngineCommand::Deck {
-                index: deck_index,
-                time: 0,
-                command: PlayerCommand::Seek(Position::Relative(Unit::Time(diff_seconds))),
-            })
-            .expect("GUI to audio channel full!");
-    }
-    pub fn tempo(&mut self, deck_index: Option<usize>, value: f32) {
-        if let Some(index) = deck_index {
-            self.to_audio_mpsc_tx
-                .send(AudioEngineCommand::Deck {
-                    index,
-                    time: 0,
-                    command: PlayerCommand::Tempo(TempoKind::Relative(value)),
-                })
-                .expect("GUI to audio channel full!");
-        } else {
-            self.to_audio_mpsc_tx
-                .send(AudioEngineCommand::AllDecks {
-                    time: 0,
-
-                    command: PlayerCommand::Tempo(TempoKind::Percent(value)),
-                })
-                .expect("GUI to audio channel full!");
-        }
-    }
-
     pub fn deck_command(&mut self, deck_index: usize, command: PlayerCommand) {
         self.audio_engine_command(AudioEngineCommand::Deck {
             index: deck_index,
@@ -378,26 +339,6 @@ impl Backend {
             Command::AudioEngine(ae_command) => self.audio_engine_command(ae_command),
             Command::Library(library_command) => self.library_command(library_command),
         }
-    }
-
-    pub fn jump(&mut self, deck_index: usize, beat: f32) {
-        let bpm = self.state.decks[deck_index].player_state.initial_bpm();
-        if bpm.is_some() {
-            self.deck_command(
-                deck_index,
-                PlayerCommand::Seek(Position::Relative(Unit::Beat(beat))),
-            );
-        }
-    }
-
-    pub fn relative_loop(&mut self, deck_index: usize, beat: f32) {
-        self.deck_command(
-            deck_index,
-            PlayerCommand::Loop(LoopKind::Set(
-                Conditional::Enable,
-                LoopSize::Relative(Unit::Beat(beat)),
-            )),
-        )
     }
 
     pub fn on_key(&mut self, key: LCDJKeyEvent) -> bool {

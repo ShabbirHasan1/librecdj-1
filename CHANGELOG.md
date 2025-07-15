@@ -12,6 +12,7 @@
 
 ### libplayer
 - fix panic because of wrong bound checks in `get_sample_or_zero`
+- improve reverse loops
 
 ### Gui
 - fix virtuallist not using full height
