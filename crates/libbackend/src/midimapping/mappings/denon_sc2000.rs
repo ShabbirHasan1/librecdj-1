@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use crate::{
     audio_engine::{AudioEngine, AudioEngineCommand}, backend::BackendCommand, library::{LibraryCommand, Position}, midimapping::{
         midi_mapping::SendMidi, Midi, MidiMapping
@@ -56,13 +54,9 @@ impl TryFrom<u8> for MidiNote {
 }
 
 
-const LOOP_SIZES: [f32; 4] = [1.0, 2.0, 4.0, 16.0];
-
-
+const LOOP_SIZES: [f32; 4] = [1.0, 2.0, 4.0, 32.0];
 
 pub struct DenonSC2000 {
-    last_db_led_update: Instant,
-    max_db: [f32; 11],
     jogwheel: Jogwheel,
     active_deck: usize,
 
@@ -78,8 +72,6 @@ pub struct DenonSC2000 {
 impl DenonSC2000 {
     pub fn new() -> Self {
         Self {
-            last_db_led_update: Instant::now(),
-            max_db: [-70.0; 11],
             jogwheel: Jogwheel::new(
                 2048,
                 33.333,

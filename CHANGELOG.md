@@ -9,6 +9,7 @@
 - keyhandling: Fix if a key combination results in a character, that we emit the proper key event
 - mappings: Update `en_US.ron` keyboard mapping
 - fix panic in `char_pos_to_byte_pos`
+- denonsc2000: refactorings + set 4th loop size to 32beats
 
 ### libplayer
 - fix panic because of wrong bound checks in `get_sample_or_zero`
