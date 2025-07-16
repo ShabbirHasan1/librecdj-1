@@ -2,12 +2,12 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use eframe::egui::{
-    self, pos2, Color32, CornerRadius, InnerResponse, Label, RichText, Shape, Stroke, TextWrapMode,
-    Ui, Vec2,
+    self, Color32, CornerRadius, InnerResponse, RichText, Shape, Stroke, TextWrapMode, Ui,
+    Vec2, pos2,
 };
 use libbackend::library::LibraryItemFile;
 
-use crate::colors::{deck_color, COLOR_LIBRARY_BACKGROUND};
+use crate::colors::{COLOR_LIBRARY_BACKGROUND, deck_color};
 use crate::egui_extension::LibreCDJUI;
 
 const LIBRARY_PADDING_LEFT: f32 = 10.0;

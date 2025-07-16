@@ -7,6 +7,6 @@ mod mappings;
 
 pub use self::{
     mappings::*,
-    midi::{Midi, MAX_MIDI},
+    midi::{MAX_MIDI, Midi},
     midi_mapping::{MidiMapping, MidiMappings},
 };

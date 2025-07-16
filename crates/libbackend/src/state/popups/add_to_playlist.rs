@@ -2,8 +2,8 @@ use std::path::Path;
 
 use crate::{
     keyboardbindings::{LCDJKeyCode, LCDJKeyCombination},
-    library::{add_to_m3u, LibraryItem, LibraryItemFile},
-    state::{virtual_list::VirtualList, Playlist},
+    library::{LibraryItem, LibraryItemFile, add_to_m3u},
+    state::{Playlist, virtual_list::VirtualList},
 };
 
 use super::{PopupResult, PopupTrait};

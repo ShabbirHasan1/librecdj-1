@@ -11,7 +11,6 @@ use crate::{
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Spacing, Style, Vec2, Visuals};
 use libbackend::{
-    audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,
     jack::JackBackend,
 };
@@ -55,7 +54,7 @@ impl App {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         mut backend: Backend,
-        mut jack_backend: JackBackend,
+        jack_backend: JackBackend,
     ) -> Result<Self, anyhow::Error> {
         // Customize egui here with cc.egui_ctx.set_fonts and cc.egui_ctx.set_visuals.
         // Restore app state using cc.storage (requires the "persistence" feature).
@@ -113,7 +112,7 @@ impl eframe::App for App {
                         ui.add(LibraryWidget::new(&self.backend));
                     });
 
-                    if let Some(ref mut popup_state) = &mut self.backend.state.popup {
+                    if let Some(popup_state) = &mut self.backend.state.popup {
                         ui.add(Popup::new(popup_state));
                     }
 

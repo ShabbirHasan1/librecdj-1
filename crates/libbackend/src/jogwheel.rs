@@ -34,8 +34,6 @@ pub struct Jogwheel {
     is_scratching: bool,
     last_tempo: f32,
 
-    
-
     interval_collector: f64,
 }
 
@@ -56,7 +54,6 @@ impl Jogwheel {
             is_scratching: false,
             last_tempo: 0.0,
             interval_collector: 0.0,
-
         }
     }
 

@@ -1,7 +1,7 @@
 use eframe::{
     egui::{
-        self, pos2, text::LayoutJob, vec2, Align, Color32, CornerRadius, FontId, FontSelection,
-        Frame, Layout, Margin, Pos2, Rect, RichText, Sense, Shape, Stroke,
+        self, Align, Color32, CornerRadius, FontId, FontSelection, Frame, Layout, Margin, Pos2,
+        Rect, RichText, Sense, Shape, Stroke, pos2, text::LayoutJob, vec2,
     },
     epaint::{self, TextShape},
 };
@@ -14,8 +14,8 @@ use tracing::trace;
 
 use crate::{
     colors::{
-        deck_color, COLOR_BACKGROUND, COLOR_TEXT, COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH,
-        COLOR_WAVEFORM_LOW, COLOR_WAVEFORM_MID,
+        COLOR_TEXT, COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH, COLOR_WAVEFORM_LOW,
+        COLOR_WAVEFORM_MID, deck_color,
     },
     egui_extension::LibreCDJUI,
     gradient::{ColorGradientOptions, Gradient},
@@ -96,7 +96,7 @@ impl<'a> DeckWidget<'a> {
                 let letter_rect_center_pos =
                     pos2(line_start.x, line_start.y + ui.row_height() / 2.);
                 let letter_rect = Rect::from_center_size(
-                    letter_rect_center_pos.clone(),
+                    letter_rect_center_pos,
                     vec2(
                         deck_letter_galley.rect.max.x + LETTER_RECT_PADDING,
                         deck_letter_galley.rect.max.y + LETTER_RECT_PADDING,
@@ -121,12 +121,16 @@ impl<'a> DeckWidget<'a> {
                 let title = if metadata.artist.is_empty() && metadata.title.is_empty() {
                     "DISCHARGED ".to_string()
                 } else {
-                    format!("{} - {} ", metadata.artist, metadata.title)
+                    format!("{} - {}", metadata.artist, metadata.title)
                 };
+                let mut title = RichText::new(title);
+                if deck.player_state.played {
+                    title = title.strikethrough();
+                }
                 ui.label(title);
 
                 // Elapsed / Duration and Loop size
-                draw_time_and_loop_size(&mut ui, deck);
+                draw_time_and_loop_size(ui, deck);
 
                 // Beat Position And Beat Size
                 ui.label(format_beat_position_and_beat_size(
@@ -137,7 +141,7 @@ impl<'a> DeckWidget<'a> {
                 // Tempo
                 let tempo = deck.player_state.tempo + deck.player_state.jogwheel_tempo;
                 ui.label(format!(
-                    "  {}{:.03}%     {:.02} BPM {}",
+                    "  {}{:.03}%     {:.02}      {}",
                     if tempo < 0.0 { '-' } else { '+' },
                     tempo,
                     deck.player_state.bpm().unwrap_or(0.0),
@@ -164,7 +168,7 @@ impl<'a> DeckWidget<'a> {
         let waveform_width_px = ui.available_width();
         let bar_width_px = 1.0;
         let count_bars = (waveform_width_px / bar_width_px) as usize;
-        let offset_ratio_playhead =  1./4.;
+        let offset_ratio_playhead = 1. / 4.;
 
         let playhead_samples = deck.player_state.playhead_samples;
 
@@ -186,8 +190,11 @@ impl<'a> DeckWidget<'a> {
                 WaveformMode::Zoom => {
                     // The first position in waveform from which we want to draw
                     let waveform_start_pos: i64 = waveform_playhead_pos
-                        - ((len_waveform_chunk_as_samples * count_bars as i64) as f32 * offset_ratio_playhead) as i64 ;
-                    trace!("waveform_start_pos={waveform_start_pos} waveform_playhead_pos={waveform_playhead_pos}");
+                        - ((len_waveform_chunk_as_samples * count_bars as i64) as f32
+                            * offset_ratio_playhead) as i64;
+                    trace!(
+                        "waveform_start_pos={waveform_start_pos} waveform_playhead_pos={waveform_playhead_pos}"
+                    );
 
                     vec![0.0; waveform_width_px as usize]
                         .iter()
@@ -214,7 +221,7 @@ impl<'a> DeckWidget<'a> {
                                     max_hi = max_hi.max(chunk_bands[2]);
                                 }
 
-                            } 
+                            }
                             [max_lo, max_mi, max_hi]
                         })
                         .collect()
@@ -222,7 +229,8 @@ impl<'a> DeckWidget<'a> {
                 WaveformMode::Overview => {
                     let len_one_bar_in_samples: usize = waveform_len / count_bars;
 
-                    let result = vec![0.0; count_bars]
+                    
+                    vec![0.0; count_bars]
                         .iter()
                         .enumerate()
                         .map(|(i, _)| {
@@ -241,11 +249,9 @@ impl<'a> DeckWidget<'a> {
                                 max_hi = max_hi.max(chunk_bands[2]);
                             }
 
-
                             [max_lo, max_mi, max_hi]
                         })
-                        .collect();
-                    result
+                        .collect()
                 }
             };
 
@@ -287,7 +293,7 @@ impl<'a> DeckWidget<'a> {
                             Some(color)
                         } else {
                             // Lows
-                            let color = gradient_lows.lookup_color(ratio );
+                            let color = gradient_lows.lookup_color(ratio);
                             Some(color)
                         }
                     };
@@ -438,13 +444,13 @@ pub fn format_time_elapsed(time_sec: f32) -> String {
     let minutes = (time_sec / 60.0) as i32;
     let seconds = (time_sec).rem_euclid(60.0) as i32;
     let miliseconds = (time_sec * 100.0).rem_euclid(100.0) as i32;
-    format!("{}{:02}:{:02}.{:02}", sign, minutes, seconds, miliseconds)
+    format!("{sign}{minutes:02}:{seconds:02}.{miliseconds:02}")
 }
 
 pub fn format_time_length(time_sec: f32) -> String {
     let minutes = (time_sec / 60.0) as i32;
     let seconds = (time_sec).rem_euclid(60.0) as i32;
-    format!("{:02}:{:02}", minutes, seconds)
+    format!("{minutes:02}:{seconds:02}")
 }
 
 pub fn format_beat_position_and_beat_size(beat_position: BeatPosition, beat_size: f32) -> String {

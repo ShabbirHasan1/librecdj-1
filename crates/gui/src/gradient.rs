@@ -180,11 +180,7 @@ impl<C: Clone> Gradient<C> {
 
             let f = (relative_distance * n as f32).floor() * delta + lower;
 
-            if f > upper {
-                upper
-            } else {
-                f
-            }
+            if f > upper { upper } else { f }
         }
     }
 }
@@ -213,7 +209,7 @@ impl Gradient<Color> {
 
                 3 => vec![*start, *center, *end],
 
-                n if n % 2 == 0 => {
+                n if n.is_multiple_of(2) => {
                     let steps = n;
 
                     let mut start_center = gradient(start, center, steps);
@@ -234,7 +230,7 @@ impl Gradient<Color> {
                 }
 
                 n => {
-                    let steps = (n + 1) / 2;
+                    let steps = n.div_ceil(2);
 
                     let mut start_center = gradient(start, center, steps);
 

@@ -60,11 +60,15 @@ impl Resampler {
         let resample_ratio = (sample_rate_out / sample_rate_in) * tempo.powi(-1);
         // Guard against tempo ratios out of bound
         if resample_ratio > MAX_TEMPO_RATIO {
-            warn!("guarded against tempo > MIN_TEMPO_RATIO ({MAX_TEMPO_RATIO}). sample_rate_in={sample_rate_in} sample_rate_out={sample_rate_out} tempo={tempo}");
+            warn!(
+                "guarded against tempo > MIN_TEMPO_RATIO ({MAX_TEMPO_RATIO}). sample_rate_in={sample_rate_in} sample_rate_out={sample_rate_out} tempo={tempo}"
+            );
 
             MAX_TEMPO_RATIO
         } else if resample_ratio < MIN_TEMPO_RATIO {
-            warn!("guarded against tempo < MIN_TEMPO_RATIO ({MIN_TEMPO_RATIO}). sample_rate_in={sample_rate_in} sample_rate_out={sample_rate_out} tempo={tempo}");
+            warn!(
+                "guarded against tempo < MIN_TEMPO_RATIO ({MIN_TEMPO_RATIO}). sample_rate_in={sample_rate_in} sample_rate_out={sample_rate_out} tempo={tempo}"
+            );
             MIN_TEMPO_RATIO
         } else {
             resample_ratio

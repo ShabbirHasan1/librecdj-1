@@ -1,4 +1,4 @@
-use jack::{jack_sys::jackctl_parameter_get_long_description, AudioOut, MidiIn, Port, RawMidi};
+use jack::{AudioOut, MidiIn, Port, RawMidi, jack_sys::jackctl_parameter_get_long_description};
 use rtrb::{Consumer, Producer};
 use tracing::{debug, info};
 

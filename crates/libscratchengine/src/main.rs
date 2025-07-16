@@ -6,8 +6,8 @@ use std::{f32::consts::TAU, thread::sleep, time::Duration};
 
 use crate::jack::{Event, JackBackend};
 use eframe::{
-    egui::{self, vec2, Color32, Pos2, Sense, Stroke, Ui, Vec2},
     Frame,
+    egui::{self, Color32, Pos2, Sense, Stroke, Ui, Vec2, vec2},
 };
 use egui_plot::{Bar, BarChart, Line, Plot, PlotPoint, PlotPoints, Points};
 use filter::LowPass;

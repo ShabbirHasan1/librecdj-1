@@ -1,7 +1,7 @@
 [package]
 name = "gui"
 version = "0.5.2"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
 libbackend.workspace = true

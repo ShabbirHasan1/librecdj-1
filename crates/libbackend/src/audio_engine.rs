@@ -1,5 +1,5 @@
-use libplayer::{Player, PlayerCommand, PlayerState};
-use libwaveform::{calculate_waveform, Waveform};
+use libplayer::{Player, PlayerCommand, PlayerEvent, PlayerState};
+use libwaveform::{Waveform, calculate_waveform};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -206,8 +206,16 @@ impl AudioEngine {
             _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
         }
 
-        let [out_deck_a_l, out_deck_a_r, out_deck_b_l, out_deck_b_r, out_deck_c_l, out_deck_c_r, out_deck_d_l, out_deck_d_r] =
-            buffers_out_interleaved;
+        let [
+            out_deck_a_l,
+            out_deck_a_r,
+            out_deck_b_l,
+            out_deck_b_r,
+            out_deck_c_l,
+            out_deck_c_r,
+            out_deck_d_l,
+            out_deck_d_r,
+        ] = buffers_out_interleaved;
 
         {
             self.frame_size = out_deck_a_l.len();
@@ -258,7 +266,7 @@ impl AudioEngine {
             while let Some(event) = deck.event() {
                 debug!("Event {:?} on deck {}", event, i);
                 match event {
-                    libplayer::PlayerEvent::FileLoaded => {
+                    PlayerEvent::FileLoaded => {
                         if let Some(ref samples) = deck.sample_loader.samples {
                             let stereo_samples = samples.samples.clone();
                             let sample_rate = samples.rate;
@@ -272,7 +280,7 @@ impl AudioEngine {
                         }
                         debug!("Fil");
                     }
-                    libplayer::PlayerEvent::ResamplerReady => todo!(),
+                    PlayerEvent::ResamplerReady => todo!(),
                 }
             }
             deck.state.clone_into(&mut states[i]);

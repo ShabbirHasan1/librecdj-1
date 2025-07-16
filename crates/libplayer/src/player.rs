@@ -1,9 +1,11 @@
 use std::collections::VecDeque;
 
 use thiserror::Error;
-use tracing::{span, Level};
+use tracing::{Level, span};
 
 use crate::{
+    BeatSizeKind, Conditional, CueKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, PlayerEvent,
+    ResizeKind, Unit,
     command::{Direction, Position, TempoKind},
     queue::Queue,
     ramping::Ramping,
@@ -11,8 +13,6 @@ use crate::{
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
-    BeatSizeKind, Conditional, CueKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, PlayerEvent,
-    ResizeKind, Unit,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -188,6 +188,7 @@ impl Player {
                     &mut buffer_left[start_pos..end_pos],
                     &mut buffer_right[start_pos..end_pos],
                 );
+                self.state.playtime_samples += (end_pos - start_pos) as i64;
                 wrote_already = true;
             }};
         };
@@ -662,7 +663,9 @@ impl Player {
                             self.state.cue_pos =
                                 position.to_sample(file_info.sample_rate, self.state.initial_bpm());
                         } else {
-                            error!("Failed setting cue pos as deck is currently not loaded, setting cue to current playhead");
+                            error!(
+                                "Failed setting cue pos as deck is currently not loaded, setting cue to current playhead"
+                            );
                             self.state.cue_pos = self.state.playhead_samples;
                         }
                     } else if !is_scratching && self.state.play {
@@ -703,7 +706,6 @@ impl Player {
                     }
                 },
             },
-
             PlayerCommand::Nudge(nudge_kind) => match nudge_kind {
                 NudgeKind::Enable {
                     direction,
@@ -969,7 +971,9 @@ impl Player {
                     Some(JogwheelState {
                         is_scratch: true, ..
                     }) if !jogwheel.is_scratching => {
-                        debug!("We are still scratching but scratching stopped. We just stay in scratch mode");
+                        debug!(
+                            "We are still scratching but scratching stopped. We just stay in scratch mode"
+                        );
                         set_absolute_jog_tempo!();
                     }
                     Some(JogwheelState {
@@ -1077,6 +1081,9 @@ impl Player {
                     )))
                 }
             },
+            PlayerCommand::SetMarkPlayed(played) => {
+                self.state.played = played;
+            }
         }
     }
 
@@ -1124,7 +1131,7 @@ mod test {
     use crate::{Conditional, LoopKind, LoopSize, Player, PlayerCommand, Position, Unit};
 
     use test_log::test;
-    use wavegen::{wf, PeriodicFunction};
+    use wavegen::{PeriodicFunction, wf};
 
     #[test]
     #[allow(non_snake_case)]

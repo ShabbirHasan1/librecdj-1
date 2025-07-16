@@ -27,7 +27,7 @@ use crate::{
     library::{LibraryItem, M3USections},
 };
 
-use super::{virtual_list::VirtualList, Playlist};
+use super::{Playlist, virtual_list::VirtualList};
 
 #[derive(Debug)]
 pub enum PopupState {

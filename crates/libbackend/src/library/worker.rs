@@ -14,8 +14,8 @@ use crossbeam::channel::{Receiver, Sender};
 use crate::{keyboardbindings::Deck, library::LibraryItemFile};
 
 use super::{
-    write_m3u, AtomicUIHeight, LibraryCommand, LibraryEvent, LibraryItem, LibraryState,
-    M3USections, MarkPlayedKind, Position,
+    AtomicUIHeight, LibraryCommand, LibraryEvent, LibraryItem, LibraryState, M3USections,
+    MarkPlayedKind, Position, write_m3u,
 };
 
 pub(crate) struct LibraryWorker {
@@ -137,7 +137,9 @@ impl LibraryWorker {
                         match self.state.sections.get(section_id) {
                             Some(section_pos) => *section_pos,
                             None => {
-                                error!("Tried moving section with section_id={section_id} but id does not exist");
+                                error!(
+                                    "Tried moving section with section_id={section_id} but id does not exist"
+                                );
                                 0
                             }
                         }
@@ -176,7 +178,9 @@ impl LibraryWorker {
                                 }
                             }
                             None => {
-                                error!("Tried moving library item to section with section_id={section_id} but id does not exist");
+                                error!(
+                                    "Tried moving library item to section with section_id={section_id} but id does not exist"
+                                );
                                 0
                             }
                         }
@@ -236,27 +240,34 @@ impl LibraryWorker {
                     }
                     MarkPlayedKind::Path(path) => path.to_owned(),
                 };
-                match played {
+                let played = match played {
                     Some(true) => {
                         if self.mark_played.get(&path).is_none() {
-                            self.mark_played.insert(path, ());
+                            self.mark_played.insert(path.to_owned(), ());
                         }
+                        true
                     }
 
                     Some(false) => {
                         if self.mark_played.get(&path).is_some() {
                             self.mark_played.remove(&path);
                         }
+                        false
                     }
                     None => {
                         if self.mark_played.get(&path).is_some() {
                             self.mark_played.remove(&path);
+                            false
                         } else {
-                            self.mark_played.insert(path, ());
+                            self.mark_played.insert(path.to_owned(), ());
+                            true
                         }
                     }
-                }
+                };
                 self.command(LibraryCommand::Refresh);
+                self.send_event
+                    .send(LibraryEvent::SetMarkPlayed(path, played))
+                    .expect("Failed sending library event");
             }
         }
         let current_state = self.state.clone();

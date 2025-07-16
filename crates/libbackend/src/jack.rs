@@ -1,6 +1,6 @@
 use crate::{
     audio_engine::{self, AudioEngine},
-    midimapping::{registered_midi_mappings, Midi, MidiMappings, MAX_MIDI},
+    midimapping::{MAX_MIDI, Midi, MidiMappings, registered_midi_mappings},
 };
 
 use jack::{Client, MidiIn, MidiWriter, Port, RawMidi};

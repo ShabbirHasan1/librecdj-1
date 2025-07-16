@@ -1,6 +1,6 @@
 use crate::{
     backend::Backend,
-    keyboardbindings::{key_event::LCDJKeyEvent, LCDJKeyCombination, LCDJKeyEventKind},
+    keyboardbindings::{LCDJKeyCombination, LCDJKeyEventKind, key_event::LCDJKeyEvent},
     library::{LibraryItem, LibraryItemFile},
     state::{DeletePlaylistItemState, PopupState, Screen},
 };

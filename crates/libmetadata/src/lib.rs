@@ -61,7 +61,7 @@ impl Metadata {
                 "bpm" => match v.parse::<f32>() {
                     Ok(v) => bpm = Some(v),
                     Err(_) => {
-                        return Err(format!("Line {}: Could not parse {} to a f32", i + 1, v))
+                        return Err(format!("Line {}: Could not parse {} to a f32", i + 1, v));
                     }
                 },
                 "key" => key = v.into(),

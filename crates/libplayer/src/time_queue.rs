@@ -86,10 +86,7 @@ where
         }
         let insert_index;
         match queue.get_mut(zone_index) {
-            Some(TimeQueueElement::Zone(Zone {
-                time: _,
-                ref mut len_items,
-            })) => {
+            Some(TimeQueueElement::Zone(Zone { time: _, len_items })) => {
                 insert_index = zone_index + *len_items + 1;
                 *len_items += 1;
             }
@@ -169,7 +166,7 @@ where
     /// Returns None if element at this index is not an Item.
     pub fn take_item(&self, index: usize) -> Option<T> {
         match self.queue.borrow().get(index) {
-            Some(TimeQueueElement::Item(mut item)) => item.take(),
+            Some(&TimeQueueElement::Item(mut item)) => item.take(),
             _ => None,
         }
     }

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use libmetadata::{read_metadata, Metadata};
+use libmetadata::{Metadata, read_metadata};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::{FromPrimitive, ToPrimitive};
 

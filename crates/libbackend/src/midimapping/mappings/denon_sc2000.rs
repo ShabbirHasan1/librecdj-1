@@ -1,8 +1,7 @@
 use crate::{
-    audio_engine::{AudioEngine, AudioEngineCommand}, backend::BackendCommand, library::{LibraryCommand, Position}, midimapping::{
+    audio_engine::{AudioEngine, AudioEngineCommand}, backend::BackendCommand, jogwheel::Jogwheel, keyboardbindings::Deck, library::{LibraryCommand, Position}, midimapping::{
         midi_mapping::SendMidi, Midi, MidiMapping
-    },
-    jogwheel::Jogwheel
+    }
 };
 use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, Conditional, CueKind, Direction, JogWheelKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, Position::Relative, ResizeKind, Unit};
 use num_derive::{FromPrimitive, ToPrimitive};
@@ -25,6 +24,8 @@ pub enum MidiNote {
     DryWetFx2 = 0x55,
     Param1Fx2 = 0x52,
     Param2Fx2 = 0x53,
+    Fx1On = 0x56,
+    Fx2On = 0x57,
     ToggleLoop = 0x1D,
     BeatSizeDouble = 0x6A,
     BeatSizeHalve = 0x69,
@@ -377,7 +378,11 @@ impl MidiMapping for DenonSC2000 {
                 });
                 
             }
-            _ => (),
+            MidiNote::Fx2On if status == 0x8 => {
+                let deck = Deck::from_usize(self.active_deck);
+                audio_engine.command(AudioEngineCommand::Backend(BackendCommand::MarkDeckPlayed(deck, None)));
+            }
+             _ => (),
         }
 
         Ok(())
@@ -465,6 +470,7 @@ impl MidiMapping for DenonSC2000 {
             LED_PLAY
         );
 
+
         const LED_CUE: u8 = 0x26;
         send_midi_all_ch!(0xB, led_midi_note(active_deck.cueing()), LED_CUE);
 
@@ -492,5 +498,11 @@ impl MidiMapping for DenonSC2000 {
         
         const LED_AUTO_LOOP: u8 = 0x2B;
         send_midi_all_ch!(0xB, led_midi_note(active_deck.in_loop() || active_deck.before_loop()), LED_AUTO_LOOP);
+
+        // const LED_FX1_ON: u8 = 0x5A;
+        const LED_FX2_ON: u8 = 0x5B;
+        send_midi_all_ch!(0xB, led_midi_note(active_deck.state.played), LED_FX2_ON);
+
+        
     }
 }

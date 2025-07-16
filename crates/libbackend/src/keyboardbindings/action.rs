@@ -74,6 +74,7 @@ pub enum DeckAction {
     ToggleWaveformZoom,
     Select,
     CloneTo(Deck),
+    MarkPlayed(Option<bool>),
 }
 
 impl DeckAction {
@@ -134,6 +135,14 @@ impl DeckAction {
             DeckAction::CloneTo(to) => vec![IfPress(
                 Command(KeyboardMappingCommand::CloneDeck(deck, to)).into(),
             )],
+            DeckAction::MarkPlayed(played) => {
+                vec![IfPress(
+                    Command(KeyboardMappingCommand::Backend(
+                        BackendCommand::MarkDeckPlayed(deck, played),
+                    ))
+                    .into(),
+                )]
+            }
         }
     }
 }

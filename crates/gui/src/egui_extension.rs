@@ -1,8 +1,7 @@
 use eframe::egui::{
-    pos2, vec2, Color32, CornerRadius, InnerResponse, Rect, Stroke, TextWrapMode, Ui, UiBuilder,
-    Vec2, Widget,
+    Color32, InnerResponse, Rect, Stroke, TextWrapMode, Ui, UiBuilder, Vec2,
+    pos2, vec2,
 };
-use tracing::Instrument;
 
 pub trait LibreCDJUI {
     fn container<R>(
