@@ -5,6 +5,9 @@
         "q": Action(Selected(Cue)),
         "Q": Action(Selected(CueReset)),
 
+        // Toggle played marker
+        "r": Action(Selected(MarkPlayed(None))),
+
         // Play
         "w W": Action(Selected(Play)),
 

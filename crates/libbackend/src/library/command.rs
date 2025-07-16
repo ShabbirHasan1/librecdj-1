@@ -28,4 +28,11 @@ pub enum LibraryCommand {
         path: String,
         metadata: Metadata,
     },
+    MarkPlayed(MarkPlayedKind, Option<bool>),
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub enum MarkPlayedKind {
+    Selected,
+    Path(String),
 }

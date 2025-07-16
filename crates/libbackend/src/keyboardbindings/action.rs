@@ -12,7 +12,7 @@ use crate::{
         Conditional::*, CueKind, Direction, LoopKind::*, LoopSize, NudgeKind, PlayerCommand::*,
         Position::*, TempoKind, Unit::*,
     },
-    library::LibraryCommand,
+    library::{LibraryCommand, MarkPlayedKind},
 };
 
 /// Actions are a little bit like a Shortcut or a macro.
@@ -74,6 +74,7 @@ pub enum DeckAction {
     ToggleWaveformZoom,
     Select,
     CloneTo(Deck),
+    MarkPlayed(Option<bool>),
 }
 
 impl DeckAction {
@@ -106,7 +107,6 @@ impl DeckAction {
             DeckAction::Tempo(tempo_kind) => {
                 vec![IfPressOrRepeat(Tempo(tempo_kind).with_deck(deck).into())]
             }
-
             DeckAction::BeatLoop(size) => vec![IfPress(
                 Loop(Set(
                     Enable,
@@ -135,6 +135,14 @@ impl DeckAction {
             DeckAction::CloneTo(to) => vec![IfPress(
                 Command(KeyboardMappingCommand::CloneDeck(deck, to)).into(),
             )],
+            DeckAction::MarkPlayed(played) => {
+                vec![IfPress(
+                    Command(KeyboardMappingCommand::Backend(
+                        BackendCommand::MarkDeckPlayed(deck, played),
+                    ))
+                    .into(),
+                )]
+            }
         }
     }
 }

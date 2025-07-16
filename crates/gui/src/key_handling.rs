@@ -1,6 +1,6 @@
 use eframe::egui;
 use libbackend::keyboardbindings::{
-    key_event::LCDJKeyEvent, LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind,
+    LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind, key_event::LCDJKeyEvent,
 };
 use tracing::{debug, trace};
 
@@ -33,9 +33,8 @@ pub fn on_raw_input_hook(app: &mut App, ctx: &egui::Context, raw_input: &mut egu
                         Some(key_code) => key_code,
                         None => continue,
                     };
-                    let lcdj_key_combination =
-                        convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code);
-                    lcdj_key_combination
+                    
+                    convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code)
                 };
 
                 let lcdj_key_event = LCDJKeyEvent::new(

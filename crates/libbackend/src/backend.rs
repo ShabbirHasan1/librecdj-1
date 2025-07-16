@@ -1,31 +1,31 @@
-use libplayer::{
-    BeatPosition, Conditional, Direction, LoopKind, LoopSize, PlayerCommand, PlayerStateMetadata,
-    Position, TempoKind, Unit,
-};
+use libplayer::{BeatPosition, PlayerCommand, PlayerStateMetadata};
 use rtrb::{Consumer, Producer};
 use serde::{Deserialize, Serialize};
 use std::{
     any::Any,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
     time::Duration,
 };
-use tracing::Instrument;
 
 use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
     command::Command,
     keyboardbindings::{
-        key_event::LCDJKeyEvent, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination,
+        Deck, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination, key_event::LCDJKeyEvent,
     },
-    library::{Library, LibraryCommand, LibraryEvent},
-    state::{MainMenuState, PopupResult, PopupState, PopupTrait, Screen, State, WaveformMode},
+    library::{Library, LibraryCommand, LibraryEvent, MarkPlayedKind},
+    state::{MainMenuState, PopupResult, PopupState, PopupTrait, State, WaveformMode},
 };
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
+
+/// After how many secs of a track truly playing do we want to mark
+/// the track as played?
+const MARK_TRACK_PLAYED_AFTER_SECS: f64 = 60.0;
 
 pub type DeckIndex = usize;
 
@@ -41,7 +41,7 @@ pub enum BackendCommand {
     SelectDeck(DeckIndex),
     CloneDeck(DeckIndex, DeckIndex),
     WaveformMode(Option<WaveformMode>),
-    Test,
+    MarkDeckPlayed(Deck, Option<bool>),
 }
 
 /// Start and control the backend.
@@ -142,8 +142,8 @@ impl Backend {
                 {
                     #[allow(clippy::needless_range_loop)]
                     for deck_index in 0..4 {
-                        self.state.decks[deck_index].player_state =
-                            player_states[deck_index].clone();
+                        player_states[deck_index]
+                            .clone_into(&mut self.state.decks[deck_index].player_state);
                     }
                 }
                 AudioEngineToGUIMessage::Waveform(deck_index, waveform) => {
@@ -163,12 +163,11 @@ impl Backend {
         self.library.update(&mut self.state.library);
 
         while let Some(event) = self.library.event() {
+            debug!("Received library event. library_event={event:#?}");
             match event {
                 LibraryEvent::Load {
-                    path,
                     deck_index,
-                    name: _,
-                    metadata,
+                    file,
                     play,
                 } => {
                     let main_bpm = self.calculate_main_bpm();
@@ -179,6 +178,7 @@ impl Backend {
                     };
                     debug!("main_bpm={main_bpm:?} sync_bpm={sync_bpm:?}");
                     self.state.decks[deck_index].waveform.take();
+                    let path = file.path;
                     self.deck_command(
                         deck_index,
                         PlayerCommand::Load {
@@ -188,10 +188,11 @@ impl Backend {
                     );
                     self.deck_command(deck_index, PlayerCommand::Play(Some(play), None));
 
-                    if let Some(metadata) = &metadata {
+                    if let Some(metadata) = &file.metadata {
                         self.state.decks[deck_index].metadata = metadata.clone().into();
+                        self.state.decks[deck_index].path = path;
                     }
-                    let bpm = metadata.and_then(|m| m.bpm);
+                    let bpm = file.metadata.and_then(|m| m.bpm);
                     if let (Some(bpm), Some(sync_bpm)) = (bpm, sync_bpm) {
                         let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
                         self.deck_command(
@@ -204,10 +205,23 @@ impl Backend {
                         PlayerCommand::SetMetadata(PlayerStateMetadata { bpm }),
                     );
                 }
+                LibraryEvent::SetMarkPlayed(path, played) => {
+                    for index in 0..self.state.decks.len() {
+                        let deck = &self.state.decks[index];
+                        if deck.path == path {
+                            self.audio_engine_command(AudioEngineCommand::Deck {
+                                index,
+                                time: 0,
+                                command: PlayerCommand::SetMarkPlayed(played),
+                            });
+                        }
+                    }
+                }
             }
         }
 
         for i in 0..4 {
+            // Update [`BeatPosition`]
             let deck = &self.state.decks[i];
             let bpm = deck.player_state.bpm().unwrap_or(0.0);
             let sample_rate = deck.player_state.initial_sample_rate();
@@ -218,6 +232,17 @@ impl Backend {
                 position_secs: playhead_secs,
                 first_beat_secs: cue_pos_secs,
                 bpm: bpm as f64,
+            };
+
+            // Check if we can mark the track as played
+            if let Some(playtime_secs) = deck.player_state.playtime_secs()
+                && !deck.player_state.played
+                && playtime_secs >= MARK_TRACK_PLAYED_AFTER_SECS
+            {
+                self.library_command(LibraryCommand::MarkPlayed(
+                    MarkPlayedKind::Path(deck.path.to_owned()),
+                    Some(true),
+                ));
             }
         }
 
@@ -306,7 +331,6 @@ impl Backend {
                     None => self.state.waveform_mode.toggle(),
                 }
             }
-            BackendCommand::Test => todo!(),
             BackendCommand::CloneDeck(from, to) => {
                 // We can't clone from the same deck to the same deck
                 if from == to {
@@ -323,6 +347,31 @@ impl Backend {
                     return;
                 }
                 self.set_selected_deck(to);
+            }
+            BackendCommand::MarkDeckPlayed(deck, played) => {
+                let paths: Vec<String> = match deck {
+                    Deck::One | Deck::Two | Deck::Three | Deck::Four => {
+                        vec![self.state.decks[deck.as_usize()].path.to_owned()]
+                    }
+
+                    Deck::All => vec![
+                        self.state.decks[0].path.to_owned(),
+                        self.state.decks[1].path.to_owned(),
+                        self.state.decks[2].path.to_owned(),
+                        self.state.decks[3].path.to_owned(),
+                    ],
+                    Deck::Selected => vec![
+                        self.state.decks[self.state.selected_deck_index]
+                            .path
+                            .to_owned(),
+                    ],
+                };
+                paths.into_iter().for_each(|path| {
+                    self.library_command(LibraryCommand::MarkPlayed(
+                        MarkPlayedKind::Path(path),
+                        played,
+                    ));
+                });
             }
         }
     }

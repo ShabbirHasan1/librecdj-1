@@ -4,6 +4,7 @@
 
 ### General
 - cleanup: remove some debug printlns
+- Added support to mark tracks as played
 
 ### Backend
 - keyhandling: Fix if a key combination results in a character, that we emit the proper key event

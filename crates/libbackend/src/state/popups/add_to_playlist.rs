@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use crate::{
-    keyboardbindings::{LCDJKeyCode, LCDJKeyCombination, LCDJKeyEventKind},
-    library::{add_to_m3u, LibraryItem},
-    state::{virtual_list::VirtualList, Playlist},
+    keyboardbindings::{LCDJKeyCode, LCDJKeyCombination},
+    library::{LibraryItem, LibraryItemFile, add_to_m3u},
+    state::{Playlist, virtual_list::VirtualList},
 };
 
 use super::{PopupResult, PopupTrait};
@@ -31,7 +31,7 @@ impl PopupTrait for AddToPlaylistState {
 
                     let library_item_path = match selected_library_item {
                         LibraryItem::Dir(_) => return PopupResult::Continue,
-                        LibraryItem::File { path, .. } => path,
+                        LibraryItem::File(LibraryItemFile { path, .. }) => path,
                         LibraryItem::Section { name: _ } => return PopupResult::Continue,
                     };
 

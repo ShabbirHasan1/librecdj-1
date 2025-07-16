@@ -1,5 +1,6 @@
 use libmetadata::{read_metadata, write_metadata};
 use std::{
+    collections::HashMap,
     fs::File,
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
@@ -10,9 +11,11 @@ use path_clean::PathClean;
 
 use crossbeam::channel::{Receiver, Sender};
 
+use crate::{keyboardbindings::Deck, library::LibraryItemFile};
+
 use super::{
-    write_m3u, AtomicUIHeight, LibraryCommand, LibraryEvent, LibraryItem, LibraryState,
-    M3USections, Position,
+    AtomicUIHeight, LibraryCommand, LibraryEvent, LibraryItem, LibraryState, M3USections,
+    MarkPlayedKind, Position, write_m3u,
 };
 
 pub(crate) struct LibraryWorker {
@@ -21,6 +24,7 @@ pub(crate) struct LibraryWorker {
     send_event: Sender<LibraryEvent>,
     ui_height: Arc<RwLock<AtomicUIHeight>>,
     state: LibraryState,
+    mark_played: HashMap<String, ()>,
 }
 
 impl LibraryWorker {
@@ -40,6 +44,7 @@ impl LibraryWorker {
                 path,
                 ..Default::default()
             },
+            mark_played: HashMap::new(),
         }
     }
     pub fn spawn(self) {
@@ -64,14 +69,16 @@ impl LibraryWorker {
                 match item {
                     LibraryItem::Dir(name) => {
                         self.state.path = self.state.path.join(name);
-                        self.state.items = refresh_folder(&self.state.path);
+                        self.state.items = refresh_folder(&self.state.path, &self.mark_played);
                         self.state.selected = 0;
                         self.state.is_playlist = false;
                     }
-                    LibraryItem::File { name, .. } => {
+                    LibraryItem::File(LibraryItemFile { name, .. }) => {
                         if name.ends_with(".m3u") || name.ends_with(".m3u8") {
                             let m3u_path = self.state.path.join(name);
-                            if let Ok((m3u_items, m3u_sections)) = refresh_m3u(&m3u_path) {
+                            if let Ok((m3u_items, m3u_sections)) =
+                                refresh_m3u(&m3u_path, &self.mark_played)
+                            {
                                 self.state.path = m3u_path;
                                 self.state.items = m3u_items;
                                 self.state.sections = m3u_sections;
@@ -95,14 +102,14 @@ impl LibraryWorker {
                         .to_string_lossy()
                         .to_string();
                     self.state.path = parent.to_path_buf();
-                    self.state.items = refresh_folder(&self.state.path);
+                    self.state.items = refresh_folder(&self.state.path, &self.mark_played);
                     self.state.selected = self
                         .state
                         .items
                         .iter()
                         .position(|p| {
                             if self.state.is_playlist {
-                                if let LibraryItem::File { name, .. } = p {
+                                if let LibraryItem::File(LibraryItemFile { name, .. }) = p {
                                     return name == &parent_name;
                                 }
                             } else if let LibraryItem::Dir(p) = p {
@@ -130,7 +137,9 @@ impl LibraryWorker {
                         match self.state.sections.get(section_id) {
                             Some(section_pos) => *section_pos,
                             None => {
-                                error!("Tried moving section with section_id={section_id} but id does not exist");
+                                error!(
+                                    "Tried moving section with section_id={section_id} but id does not exist"
+                                );
                                 0
                             }
                         }
@@ -169,7 +178,9 @@ impl LibraryWorker {
                                 }
                             }
                             None => {
-                                error!("Tried moving library item to section with section_id={section_id} but id does not exist");
+                                error!(
+                                    "Tried moving library item to section with section_id={section_id} but id does not exist"
+                                );
                                 0
                             }
                         }
@@ -198,9 +209,9 @@ impl LibraryWorker {
             }
             LibraryCommand::Refresh => {
                 (self.state.items, self.state.sections) = if self.state.is_playlist {
-                    refresh_m3u(&self.state.path).unwrap()
+                    refresh_m3u(&self.state.path, &self.mark_played).unwrap()
                 } else {
-                    (refresh_folder(&self.state.path), vec![])
+                    (refresh_folder(&self.state.path, &self.mark_played), vec![])
                 }
             }
             LibraryCommand::WriteMetadata { path, metadata } => {
@@ -208,6 +219,55 @@ impl LibraryWorker {
                     error!("Failed writing metadata to path={}. err={err:?}", path);
                 }
                 self.command(LibraryCommand::Refresh);
+            }
+            LibraryCommand::MarkPlayed(kind, played) => {
+                let path = match kind {
+                    MarkPlayedKind::Selected => {
+                        let item = match self.state.items.get(self.state.selected) {
+                            Some(item) => item,
+                            None => {
+                                error!("Selected item does not exist?!");
+                                return;
+                            }
+                        };
+                        match item {
+                            LibraryItem::File(LibraryItemFile { path, .. }) => path.to_owned(),
+                            _ => {
+                                error!("Selected item is not a file, can't mark as played");
+                                return;
+                            }
+                        }
+                    }
+                    MarkPlayedKind::Path(path) => path.to_owned(),
+                };
+                let played = match played {
+                    Some(true) => {
+                        if self.mark_played.get(&path).is_none() {
+                            self.mark_played.insert(path.to_owned(), ());
+                        }
+                        true
+                    }
+
+                    Some(false) => {
+                        if self.mark_played.get(&path).is_some() {
+                            self.mark_played.remove(&path);
+                        }
+                        false
+                    }
+                    None => {
+                        if self.mark_played.get(&path).is_some() {
+                            self.mark_played.remove(&path);
+                            false
+                        } else {
+                            self.mark_played.insert(path.to_owned(), ());
+                            true
+                        }
+                    }
+                };
+                self.command(LibraryCommand::Refresh);
+                self.send_event
+                    .send(LibraryEvent::SetMarkPlayed(path, played))
+                    .expect("Failed sending library event");
             }
         }
         let current_state = self.state.clone();
@@ -218,19 +278,12 @@ impl LibraryWorker {
 
     fn load_audio_file(&mut self, item_index: usize, load: Option<(usize, bool)>) {
         if let Some((deck_index, play)) = load {
-            if let Some(LibraryItem::File {
-                name,
-                path,
-                metadata,
-            }) = self.state.items.get(item_index)
-            {
-                if is_audio_file(name) {
+            if let Some(LibraryItem::File(file)) = self.state.items.get(item_index) {
+                if is_audio_file(&file.name) {
                     self.send_event
                         .send(LibraryEvent::Load {
                             deck_index,
-                            path: path.clone(),
-                            name: name.clone(),
-                            metadata: metadata.clone(),
+                            file: file.to_owned(),
                             play,
                         })
                         .expect("Failed sending event");
@@ -251,7 +304,7 @@ impl LibraryWorker {
             .unwrap_or(10)
     }
 }
-fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
+fn refresh_folder(path: &Path, mark_played: &HashMap<String, ()>) -> Vec<LibraryItem> {
     if let Ok(dir_items) = path.read_dir() {
         let mut items: Vec<LibraryItem> = dir_items
             .filter_map(|f| {
@@ -263,11 +316,13 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
                     } else {
                         let path = path.join(&name).to_string_lossy().to_string();
                         let metadata = read_metadata(&path).ok();
-                        LibraryItem::File {
+                        let played = mark_played.get(&path).is_some();
+                        LibraryItem::File(LibraryItemFile {
                             name,
                             metadata,
                             path,
-                        }
+                            played,
+                        })
                     });
                 }
 
@@ -279,7 +334,7 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
             fn weighting(item: &LibraryItem, items_len: usize) -> usize {
                 match item {
                     LibraryItem::Dir(name) => name.chars().next().unwrap() as usize,
-                    LibraryItem::File { metadata, .. } => {
+                    LibraryItem::File(LibraryItemFile { metadata, .. }) => {
                         if let Some(metadata) = &metadata {
                             'z' as usize + items_len + metadata.bpm.unwrap_or(0.0) as usize
                         } else {
@@ -301,7 +356,10 @@ fn refresh_folder(path: &Path) -> Vec<LibraryItem> {
     };
     vec![]
 }
-fn refresh_m3u(path: &Path) -> Result<(Vec<LibraryItem>, M3USections), ()> {
+fn refresh_m3u(
+    path: &Path,
+    mark_played: &HashMap<String, ()>,
+) -> Result<(Vec<LibraryItem>, M3USections), ()> {
     if !path.is_file() {
         error!("path is not file: {:?}", path);
         return Err(());
@@ -346,16 +404,18 @@ fn refresh_m3u(path: &Path) -> Result<(Vec<LibraryItem>, M3USections), ()> {
             }
         };
         debug!("file_path={file_path:?}");
-        let file_path_str = file_path.display().to_string();
+        let path = file_path.display().to_string();
         if !file_path.is_file() {
             continue;
         }
-        let metadata = read_metadata(&file_path_str).ok();
-        items.push(LibraryItem::File {
+        let metadata = read_metadata(&path).ok();
+        let played = mark_played.get(&path).is_some();
+        items.push(LibraryItem::File(LibraryItemFile {
             name: file_path.file_name().unwrap().to_string_lossy().to_string(),
-            path: file_path_str,
+            path,
             metadata,
-        });
+            played,
+        }));
     }
     let sections = refresh_sections(&items);
     Ok((items, sections))

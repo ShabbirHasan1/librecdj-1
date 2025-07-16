@@ -41,6 +41,7 @@ pub enum PlayerCommand {
     Loop(LoopKind),
     JogWheel(JogWheelKind),
     SetMetadata(PlayerStateMetadata),
+    SetMarkPlayed(bool),
 }
 
 /// A generic time unit container.

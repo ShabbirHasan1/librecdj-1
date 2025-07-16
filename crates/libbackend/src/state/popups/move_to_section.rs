@@ -1,6 +1,6 @@
 use crate::{
     backend::Backend,
-    keyboardbindings::{key_event::LCDJKeyEvent, LCDJKeyCode, LCDJKeyCombination},
+    keyboardbindings::{LCDJKeyCode, LCDJKeyCombination, key_event::LCDJKeyEvent},
     library::{LibraryCommand, Position},
     state::virtual_list::VirtualList,
 };

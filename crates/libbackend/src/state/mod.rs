@@ -104,6 +104,7 @@ impl From<Metadata> for DeckMetadata {
 pub struct Deck {
     pub deck_short: char,
     pub metadata: DeckMetadata,
+    pub path: String,
     pub player_state: PlayerState,
     pub waveform: Option<Waveform>,
     pub position: bool,

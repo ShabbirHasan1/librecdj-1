@@ -1,17 +1,21 @@
-
-use eframe::
-    egui::{
-        self, text::{CCursor, LayoutJob, LayoutSection}, text_selection::{self, text_cursor_state::cursor_rect}, vec2, Align2, Color32, FontId, Frame, RichText, ScrollArea, Stroke, TextFormat, TextWrapMode, Ui
-    }
-;
+use eframe::egui::{
+    self, Align2, Color32, FontId, Frame, RichText, ScrollArea, Stroke, TextFormat, TextWrapMode,
+    Ui,
+    text::{CCursor, LayoutJob, LayoutSection},
+    text_selection::{self, text_cursor_state::cursor_rect},
+    vec2,
+};
 use libbackend::state::{
+    PopupState,
     edit_metadata::{EditMetadataState, MetadataKey},
     virtual_list::VirtualList,
-    PopupState,
 };
 
 use crate::{
-    colors::{COLOR_BACKGROUND, COLOR_POPUP_FRAME, COLOR_ROW_A, COLOR_ROW_B, COLOR_ROW_SELECTED, COLOR_TEXT, COLOR_TEXT_LIGHT},
+    colors::{
+        COLOR_BACKGROUND, COLOR_POPUP_FRAME, COLOR_ROW_A, COLOR_ROW_B, COLOR_ROW_SELECTED,
+        COLOR_TEXT, COLOR_TEXT_LIGHT,
+    },
     egui_extension::LibreCDJUI,
 };
 
@@ -220,7 +224,7 @@ impl egui::Widget for Popup<'_> {
                                     item.0.to_string()
                                 });
                             }
-                            PopupState::EditMetadata(ref mut edit_metadata_state) => {
+                            PopupState::EditMetadata(edit_metadata_state) => {
                                 fn add_metadata_item<'t>(
                                     ui: &mut Ui,
                                     edit_metadata_state: &EditMetadataState,
@@ -278,7 +282,6 @@ impl egui::Widget for Popup<'_> {
                                                                     wrap: Default::default(),
                                                                     break_on_newline: false,
                                                                     ..Default::default()
-                                                                
                                                                 })
                                                             });
 
@@ -286,7 +289,7 @@ impl egui::Widget for Popup<'_> {
                                                                 .align_size_within_rect(galley.size(), rect)
                                                                 .intersect(rect) // limit pos to the response rect area
                                                                 .min;
-                                                            let ccursor = 
+                                                            let ccursor =
                                                                 CCursor::new(item.cursor);
                                                             let cursor = galley.from_ccursor(
                                                                 ccursor
@@ -299,14 +302,13 @@ impl egui::Widget for Popup<'_> {
                                                             let offset_x = if galley.size().x > desired_inner_size.x {
                                                                 let cursor_scroll_offset = value_width / 2.;
                                                                 if !visible_range.contains(&(cursor_pos + cursor_scroll_offset)) {
-                                                                    let max_offset_x = galley.size().x - desired_inner_size.x; 
+                                                                    let max_offset_x = galley.size().x - desired_inner_size.x;
                                                                     if cursor_pos < *visible_range.start() {
                                                                         cursor_pos
                                                                     } else {
                                                                         cursor_pos - desired_inner_size.x + cursor_scroll_offset
                                                                     }.min(max_offset_x)
                                                                 } else {0.0}
-                                                                
                                                             } else { 0.0 };
 
                                                             galley_pos -= vec2(offset_x, 0.0);
@@ -326,21 +328,20 @@ impl egui::Widget for Popup<'_> {
                                                             }
                                                             painter.galley(galley_pos, galley, *COLOR_TEXT);
                                                             ui.scroll_to_rect(primary_cursor_rect, None);
-                                                        });    
+                                                        });
                                                     });
-                                                    
                                                 }
                                             );
                                         });
                                     });
                                 }
 
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Artist, *COLOR_ROW_A);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Title, *COLOR_ROW_B);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Bpm, *COLOR_ROW_A);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Key, *COLOR_ROW_B);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Comment, *COLOR_ROW_A);
-                                add_metadata_item(ui, &edit_metadata_state, &MetadataKey::Mood, *COLOR_ROW_B);
+                                add_metadata_item(ui, edit_metadata_state, &MetadataKey::Artist, *COLOR_ROW_A);
+                                add_metadata_item(ui, edit_metadata_state, &MetadataKey::Title, *COLOR_ROW_B);
+                                add_metadata_item(ui, edit_metadata_state, &MetadataKey::Bpm, *COLOR_ROW_A);
+                                add_metadata_item(ui, edit_metadata_state, &MetadataKey::Key, *COLOR_ROW_B);
+                                add_metadata_item(ui, edit_metadata_state, &MetadataKey::Comment, *COLOR_ROW_A);
+                                add_metadata_item(ui, edit_metadata_state, &MetadataKey::Mood, *COLOR_ROW_B);
                             }
                         });
                     });

@@ -64,6 +64,10 @@ pub struct PlayerState {
     /// Current playhead position (in samples)
     pub playhead_samples: i64,
 
+    /// How long is this player running?
+    /// Resets when a new track is getting loaded
+    pub playtime_samples: i64,
+
     /// Tempo
     pub tempo: f32,
 
@@ -93,6 +97,9 @@ pub struct PlayerState {
 
     /// Additional metadata. Right now only holds bpm
     pub metadata: PlayerStateMetadata,
+
+    /// Is this track marked as already played
+    pub played: bool,
 }
 
 impl PlayerState {
@@ -110,6 +117,14 @@ impl PlayerState {
 
     pub fn playhead_secs(&self) -> Option<f64> {
         Some(self.playhead_samples as f64 / self.initial_sample_rate()? as f64)
+    }
+
+    pub fn playtime_samples(&self) -> i64 {
+        self.playtime_samples
+    }
+
+    pub fn playtime_secs(&self) -> Option<f64> {
+        Some(self.playtime_samples as f64 / self.initial_sample_rate()? as f64)
     }
 
     /// Returns the total [`Duration`] of this audio file

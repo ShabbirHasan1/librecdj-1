@@ -8,7 +8,7 @@ use std::{
 use rtrb::{Consumer, Producer};
 use symphonia::core::{
     audio::SampleBuffer,
-    codecs::{DecoderOptions, CODEC_TYPE_NULL},
+    codecs::{CODEC_TYPE_NULL, DecoderOptions},
     io::MediaSourceStream,
     probe::Hint,
 };
@@ -65,38 +65,40 @@ impl SampleLoader {
         let (send_task, mut recv_task) = rtrb::RingBuffer::<Task>::new(2);
         let (mut send_samples, recv_samples) = rtrb::RingBuffer::<Samples>::new(2);
 
-        std::thread::spawn(move || loop {
-            let interval_start = SystemTime::now();
-            if let Ok(task) = recv_task.pop() {
-                match task {
-                    Task::LoadSamples { path } => {
-                        let samples = log_error_ok!(
-                            load_samples_from_audio_file(&path),
-                            "Failed loading samples: {:?}"
-                        );
-                        if let Some(samples) = samples {
-                            log_error_ok!(
-                                send_samples.push(samples),
-                                "Error sending samples back to loader: {:?}"
+        std::thread::spawn(move || {
+            loop {
+                let interval_start = SystemTime::now();
+                if let Ok(task) = recv_task.pop() {
+                    match task {
+                        Task::LoadSamples { path } => {
+                            let samples = log_error_ok!(
+                                load_samples_from_audio_file(&path),
+                                "Failed loading samples: {:?}"
                             );
+                            if let Some(samples) = samples {
+                                log_error_ok!(
+                                    send_samples.push(samples),
+                                    "Error sending samples back to loader: {:?}"
+                                );
+                            }
+                        }
+                        Task::DropSamples { samples } => {
+                            // As samples is an Arc<> it might get freed here.
+                            // But maybe also in the ui thread. If this causes
+                            // problems, we should switch to basedrop
+                            let _ = samples;
                         }
                     }
-                    Task::DropSamples { samples } => {
-                        // As samples is an Arc<> it might get freed here.
-                        // But maybe also in the ui thread. If this causes
-                        // problems, we should switch to basedrop
-                        let _ = samples;
-                    }
                 }
+                std::thread::sleep(
+                    #[allow(clippy::expect_used)]
+                    LOADER_REQUEST_INTERVAL.saturating_sub(
+                        interval_start
+                            .elapsed()
+                            .expect("Unreachable: Failed getting elapsed time"),
+                    ),
+                );
             }
-            std::thread::sleep(
-                #[allow(clippy::expect_used)]
-                LOADER_REQUEST_INTERVAL.saturating_sub(
-                    interval_start
-                        .elapsed()
-                        .expect("Unreachable: Failed getting elapsed time"),
-                ),
-            );
         });
 
         Self {

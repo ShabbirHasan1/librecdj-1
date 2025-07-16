@@ -216,6 +216,15 @@ pub(crate) enum Deck {
 }
 
 impl Deck {
+    pub fn from_usize(index: usize) -> Self {
+        match index {
+            0 => Deck::One,
+            1 => Deck::Two,
+            2 => Deck::Three,
+            3 => Deck::Four,
+            _ => panic!("Not supported"),
+        }
+    }
     pub fn as_usize(&self) -> usize {
         match self {
             Deck::One => 0,

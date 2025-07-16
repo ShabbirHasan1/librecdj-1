@@ -5,8 +5,8 @@ use std::{
     env,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU16, Ordering},
         Arc, RwLock,
+        atomic::{AtomicU16, Ordering},
     },
 };
 

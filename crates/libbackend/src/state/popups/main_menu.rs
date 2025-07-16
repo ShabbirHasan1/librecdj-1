@@ -1,7 +1,7 @@
 use crate::{
     backend::Backend,
-    keyboardbindings::{key_event::LCDJKeyEvent, LCDJKeyCombination, LCDJKeyEventKind},
-    library::LibraryItem,
+    keyboardbindings::{LCDJKeyCombination, LCDJKeyEventKind, key_event::LCDJKeyEvent},
+    library::{LibraryItem, LibraryItemFile},
     state::{DeletePlaylistItemState, PopupState, Screen},
 };
 
@@ -26,14 +26,8 @@ impl PopupTrait for MainMenuState {
                     return PopupResult::Close;
                 }
                 LCDJKeyCombination::Single(crate::keyboardbindings::LCDJKeyCode::Char('d')) => {
-                    if let Some((
-                        selected,
-                        LibraryItem::File {
-                            name,
-                            path: _,
-                            metadata: _,
-                        },
-                    )) = backend.state.library.selected()
+                    if let Some((selected, LibraryItem::File(LibraryItemFile { name, .. }))) =
+                        backend.state.library.selected()
                     {
                         backend.state.popup =
                             Some(PopupState::DeletePlaylistItem(DeletePlaylistItemState {
@@ -69,7 +63,7 @@ impl PopupTrait for MainMenuState {
 
                     let library_item_path = match selected_library_item {
                         LibraryItem::Dir(_) => return PopupResult::Continue,
-                        LibraryItem::File { path, .. } => path,
+                        LibraryItem::File(LibraryItemFile { path, .. }) => path,
                         LibraryItem::Section { name: _ } => return PopupResult::Continue,
                     };
                     backend.state.popup = PopupState::open_edit_metadata(&library_item_path);
