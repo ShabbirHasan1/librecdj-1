@@ -1,6 +1,6 @@
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs?ref=06d97499a426b5ccf87461a281889e64503cc017";
+    nixpkgs.url = "github:NixOS/nixpkgs?ref=fc5cc3361fccf24a8bb726c8ed04fa008a1302cb";
     flake-utils.url = "github:numtide/flake-utils";
   };
 
