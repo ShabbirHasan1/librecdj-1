@@ -1,11 +1,9 @@
-use libmetadata::Metadata;
+use crate::library::LibraryItemFile;
 
 pub enum LibraryEvent {
     Load {
         deck_index: usize,
-        path: String,
-        metadata: Option<Metadata>,
-        name: String,
+        file: LibraryItemFile,
         play: bool,
     },
 }

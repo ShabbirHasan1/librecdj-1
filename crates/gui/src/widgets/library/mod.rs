@@ -2,8 +2,10 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use eframe::egui::{
-    self, pos2, Color32, CornerRadius, InnerResponse, Shape, Stroke, TextWrapMode, Ui, Vec2,
+    self, pos2, Color32, CornerRadius, InnerResponse, Label, RichText, Shape, Stroke, TextWrapMode,
+    Ui, Vec2,
 };
+use libbackend::library::LibraryItemFile;
 
 use crate::colors::{deck_color, COLOR_LIBRARY_BACKGROUND};
 use crate::egui_extension::LibreCDJUI;
@@ -133,39 +135,46 @@ impl LibraryWidget<'_> {
                 },
             );
 
-            let mut render_library_item =
-                |bpm: Option<f32>,
-                 key: &str,
-                 artist: &str,
-                 track_title: &str,
-                 mood: &str,
-                 comment: &str| {
-                    ui.add_space(LIBRARY_PADDING_LEFT);
-                    let available_width = ui.available_width() - 2. * LIBRARY_PADDING_LEFT;
-                    add_col(ui, 0.05 * available_width, available_rect.height(), |ui| {
-                        ui.label(format!("{:.2}", bpm.unwrap_or(0.0)))
-                    });
-                    ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 0.025 * available_width, available_rect.height(), |ui| {
-                        ui.label(key)
-                    });
-                    ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 0.2 * available_width, available_rect.height(), |ui| {
-                        ui.label(artist)
-                    });
-                    ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 0.2 * available_width, available_rect.height(), |ui| {
-                        ui.label(track_title)
-                    });
-                    ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 0.15 * available_width, available_rect.height(), |ui| {
-                        ui.label(mood)
-                    });
-                    ui.add_space(LIBRARY_COLUMN_SPACING);
-                    add_col(ui, 0.3 * available_width, available_rect.height(), |ui| {
-                        ui.label(comment)
-                    });
+            let mut render_library_item = |bpm: Option<f32>,
+                                           key: &str,
+                                           artist: &str,
+                                           track_title: &str,
+                                           mood: &str,
+                                           comment: &str,
+                                           played: bool| {
+                let ui_label_strikedthrough_if_played = |ui: &mut Ui, text: &str| {
+                    let mut rich_text = RichText::new(text);
+                    if played {
+                        rich_text = rich_text.strikethrough();
+                    }
+                    ui.label(rich_text)
                 };
+                ui.add_space(LIBRARY_PADDING_LEFT);
+                let available_width = ui.available_width() - 2. * LIBRARY_PADDING_LEFT;
+                add_col(ui, 0.05 * available_width, available_rect.height(), |ui| {
+                    ui_label_strikedthrough_if_played(ui, &format!("{:.2}", bpm.unwrap_or(0.0)))
+                });
+                ui.add_space(LIBRARY_COLUMN_SPACING);
+                add_col(ui, 0.025 * available_width, available_rect.height(), |ui| {
+                    ui_label_strikedthrough_if_played(ui, key)
+                });
+                ui.add_space(LIBRARY_COLUMN_SPACING);
+                add_col(ui, 0.2 * available_width, available_rect.height(), |ui| {
+                    ui_label_strikedthrough_if_played(ui, artist)
+                });
+                ui.add_space(LIBRARY_COLUMN_SPACING);
+                add_col(ui, 0.2 * available_width, available_rect.height(), |ui| {
+                    ui_label_strikedthrough_if_played(ui, track_title)
+                });
+                ui.add_space(LIBRARY_COLUMN_SPACING);
+                add_col(ui, 0.15 * available_width, available_rect.height(), |ui| {
+                    ui_label_strikedthrough_if_played(ui, mood)
+                });
+                ui.add_space(LIBRARY_COLUMN_SPACING);
+                add_col(ui, 0.3 * available_width, available_rect.height(), |ui| {
+                    ui_label_strikedthrough_if_played(ui, comment)
+                });
+            };
             match item {
                 libbackend::library::LibraryItem::Dir(dir_name) => {
                     ui.add_space(LIBRARY_PADDING_LEFT);
@@ -179,11 +188,12 @@ impl LibraryWidget<'_> {
                         ui.label(format!("-- {name} --"))
                     });
                 }
-                libbackend::library::LibraryItem::File {
+                libbackend::library::LibraryItem::File(LibraryItemFile {
                     name,
                     path: _,
                     metadata,
-                } => {
+                    played,
+                }) => {
                     if let Some(metadata) = metadata {
                         render_library_item(
                             metadata.bpm,
@@ -192,6 +202,7 @@ impl LibraryWidget<'_> {
                             &metadata.title,
                             &metadata.mood,
                             &metadata.comment,
+                            *played,
                         );
                     } else {
                         ui.add_space(LIBRARY_PADDING_LEFT);

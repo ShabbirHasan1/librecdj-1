@@ -1,7 +1,4 @@
-use libplayer::{
-    BeatPosition, Conditional, Direction, LoopKind, LoopSize, PlayerCommand, PlayerStateMetadata,
-    Position, TempoKind, Unit,
-};
+use libplayer::{BeatPosition, PlayerCommand, PlayerStateMetadata};
 use rtrb::{Consumer, Producer};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,7 +10,6 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
-use tracing::Instrument;
 
 use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
@@ -22,7 +18,7 @@ use crate::{
         key_event::LCDJKeyEvent, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination,
     },
     library::{Library, LibraryCommand, LibraryEvent},
-    state::{MainMenuState, PopupResult, PopupState, PopupTrait, Screen, State, WaveformMode},
+    state::{MainMenuState, PopupResult, PopupState, PopupTrait, State, WaveformMode},
 };
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
@@ -165,10 +161,8 @@ impl Backend {
         while let Some(event) = self.library.event() {
             match event {
                 LibraryEvent::Load {
-                    path,
                     deck_index,
-                    name: _,
-                    metadata,
+                    file,
                     play,
                 } => {
                     let main_bpm = self.calculate_main_bpm();
@@ -179,6 +173,7 @@ impl Backend {
                     };
                     debug!("main_bpm={main_bpm:?} sync_bpm={sync_bpm:?}");
                     self.state.decks[deck_index].waveform.take();
+                    let path = file.path;
                     self.deck_command(
                         deck_index,
                         PlayerCommand::Load {
@@ -188,10 +183,10 @@ impl Backend {
                     );
                     self.deck_command(deck_index, PlayerCommand::Play(Some(play), None));
 
-                    if let Some(metadata) = &metadata {
+                    if let Some(metadata) = &file.metadata {
                         self.state.decks[deck_index].metadata = metadata.clone().into();
                     }
-                    let bpm = metadata.and_then(|m| m.bpm);
+                    let bpm = file.metadata.and_then(|m| m.bpm);
                     if let (Some(bpm), Some(sync_bpm)) = (bpm, sync_bpm) {
                         let tempo = calculate_tempo_to_match_bpm(bpm, sync_bpm);
                         self.deck_command(

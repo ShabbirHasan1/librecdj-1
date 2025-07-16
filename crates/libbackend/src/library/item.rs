@@ -3,14 +3,16 @@ use libmetadata::Metadata;
 #[derive(Debug, Clone)]
 pub enum LibraryItem {
     Dir(String),
-    File {
-        name: String,
-        path: String,
-        metadata: Option<Metadata>,
-    },
-    Section {
-        name: String,
-    },
+    File(LibraryItemFile),
+    Section { name: String },
+}
+
+#[derive(Debug, Clone)]
+pub struct LibraryItemFile {
+    pub name: String,
+    pub path: String,
+    pub metadata: Option<Metadata>,
+    pub played: bool,
 }
 
 impl LibraryItem {
@@ -39,7 +41,7 @@ impl LibraryItem {
     pub fn name(&self) -> &str {
         match &self {
             LibraryItem::Dir(name) => name,
-            LibraryItem::File { name, .. } => name,
+            LibraryItem::File(LibraryItemFile { name, .. }) => name,
             LibraryItem::Section { name } => name,
         }
     }

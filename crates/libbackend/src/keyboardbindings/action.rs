@@ -12,7 +12,7 @@ use crate::{
         Conditional::*, CueKind, Direction, LoopKind::*, LoopSize, NudgeKind, PlayerCommand::*,
         Position::*, TempoKind, Unit::*,
     },
-    library::LibraryCommand,
+    library::{LibraryCommand, MarkPlayedKind},
 };
 
 /// Actions are a little bit like a Shortcut or a macro.
@@ -106,7 +106,6 @@ impl DeckAction {
             DeckAction::Tempo(tempo_kind) => {
                 vec![IfPressOrRepeat(Tempo(tempo_kind).with_deck(deck).into())]
             }
-
             DeckAction::BeatLoop(size) => vec![IfPress(
                 Loop(Set(
                     Enable,

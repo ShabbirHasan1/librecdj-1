@@ -4,6 +4,8 @@ use std::{
     path::Path,
 };
 
+use crate::library::LibraryItemFile;
+
 use super::LibraryItem;
 
 pub fn add_to_m3u(m3u_path: &Path, file_path: &Path) -> Result<(), ()> {
@@ -42,7 +44,7 @@ pub fn write_m3u(m3u_path: &Path, items: &Vec<LibraryItem>) -> Result<(), ()> {
     for item in items {
         let line = match item {
             LibraryItem::Dir(_) => unreachable!(),
-            LibraryItem::File { path, .. } => path.to_string(),
+            LibraryItem::File(LibraryItemFile { path, .. }) => path.to_string(),
             LibraryItem::Section { name } => format!("#EXTSECT:{}", name),
         };
         if let Err(err) = file.write_all(format!("{}\n", line).as_bytes()) {
