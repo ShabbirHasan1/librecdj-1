@@ -188,7 +188,6 @@ impl Player {
                     &mut buffer_left[start_pos..end_pos],
                     &mut buffer_right[start_pos..end_pos],
                 );
-                self.state.playtime_samples += (end_pos - start_pos) as i64;
                 wrote_already = true;
             }};
         };
@@ -466,6 +465,9 @@ impl Player {
                 }
             }
         }
+
+        self.state.playtime_samples += chunk_size as i64;
+        
         // Apply any ramping
         if let Some(ramping) = self.ramping.take() {
             debug!("Applying ramping to buffer: {:?}", ramping);
