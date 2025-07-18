@@ -90,14 +90,14 @@ impl SampleLoader {
                         }
                     }
                 }
-                std::thread::sleep(
-                    #[allow(clippy::expect_used)]
-                    LOADER_REQUEST_INTERVAL.saturating_sub(
-                        interval_start
-                            .elapsed()
-                            .expect("Unreachable: Failed getting elapsed time"),
-                    ),
-                );
+                let elapsed_time = match interval_start.elapsed() {
+                    Ok(elapsed_time) => elapsed_time,
+                    Err(err) => {
+                        error!("Failed getting elapsed time: {err:?}");
+                        continue;
+                    }
+                };
+                std::thread::sleep(LOADER_REQUEST_INTERVAL.saturating_sub(elapsed_time));
             }
         });
 

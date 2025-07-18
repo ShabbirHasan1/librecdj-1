@@ -25,7 +25,7 @@ fn main() -> Result<(), anyhow::Error> {
         native_options,
         Box::new(|cc| Ok(Box::new(App::new(cc, backend, jack_backend)?))),
     )
-    .context("Failed starting gui")?;
+    .expect("Failed starting gui");
     Ok(())
 }
 

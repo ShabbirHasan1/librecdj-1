@@ -52,6 +52,8 @@ enum AfterEffect {
     SetIsNudging(Option<Nudging>),
     SetTempo(f32),
     SetReverse(bool),
+    SetPlayedMarker(bool),
+    SetPlayTime(i64),
     UnsetJogwheelIsPlay(),
 }
 
@@ -188,7 +190,6 @@ impl Player {
                     &mut buffer_left[start_pos..end_pos],
                     &mut buffer_right[start_pos..end_pos],
                 );
-                self.state.playtime_samples += (end_pos - start_pos) as i64;
                 wrote_already = true;
             }};
         };
@@ -466,6 +467,9 @@ impl Player {
                 }
             }
         }
+
+        self.state.playtime_samples += chunk_size as i64;
+
         // Apply any ramping
         if let Some(ramping) = self.ramping.take() {
             debug!("Applying ramping to buffer: {:?}", ramping);
@@ -498,8 +502,6 @@ impl Player {
     /// Applies an [`AfterEffect`]
     fn apply_after_effect(&mut self, effect: &AfterEffect) {
         match effect {
-            // Stop happens always with one full buffer delay
-            // So that we can properly ramp out
             AfterEffect::SetPlay(play) => self.state.play = *play,
             AfterEffect::SetPlayposition(play_position) => {
                 debug!("AfterEffect::SetPlayposition({})", play_position);
@@ -513,6 +515,8 @@ impl Player {
             AfterEffect::SetTempo(tempo) => self.set_tempo(*tempo, false),
             AfterEffect::SetReverse(reverse) => self.state.reverse = *reverse,
             AfterEffect::UnsetJogwheelIsPlay() => self.is_jogwheel_play = None,
+            AfterEffect::SetPlayedMarker(played) => self.state.played = *played,
+            AfterEffect::SetPlayTime(playtime) => self.state.playtime_samples = *playtime,
         }
     }
 
@@ -639,6 +643,8 @@ impl Player {
                     self.add_after_effect(AfterEffect::SetCue(false));
                     self.add_after_effect(AfterEffect::SetCuePosition(0));
                     self.add_after_effect(AfterEffect::SetLoopState(None));
+                    self.add_after_effect(AfterEffect::SetPlayedMarker(false));
+                    self.add_after_effect(AfterEffect::SetPlayTime(0));
                     self.add_after_effect(AfterEffect::SetIsNudging(None))
                 }
                 #[allow(unused)]
