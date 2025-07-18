@@ -15,6 +15,7 @@
 ### libplayer
 - fix panic because of wrong bound checks in `get_sample_or_zero`
 - improve reverse loops
+- fix: handle situation where getting system time fails #125
 
 ### Gui
 - fix virtuallist not using full height
