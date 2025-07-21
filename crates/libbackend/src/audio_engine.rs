@@ -1,4 +1,4 @@
-use libplayer::{Player, PlayerCommand, PlayerEvent, PlayerState};
+use libplayer::{Player, PlayerCommand, PlayerEvent, PlayerState, resampler::MonoResampler};
 use libwaveform::{Waveform, calculate_waveform};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -101,6 +101,10 @@ impl AudioEngine {
         std::thread::spawn(move || {
             let mut recv_job = recv_job;
             let mut send_job_result = send_job_result;
+            let mut resampler = MonoResampler::new(48_000.0, 44_100.0, 1024);
+            let resampler_buffer_sizes = resampler.frames_next();
+            let mut tmp_buffer_resampler_in = vec![0.0; resampler_buffer_sizes.0];
+            let mut tmp_buffer_resampler_out = vec![0.0; resampler_buffer_sizes.1];
 
             loop {
                 if let Ok(job) = recv_job.pop() {
@@ -110,7 +114,14 @@ impl AudioEngine {
                             stereo_samples,
                             sample_rate,
                         } => {
-                            let waveform = calculate_waveform(stereo_samples, sample_rate, 64);
+                            let waveform = calculate_waveform(
+                                &mut resampler,
+                                &mut tmp_buffer_resampler_in,
+                                &mut tmp_buffer_resampler_out,
+                                stereo_samples,
+                                sample_rate,
+                                64,
+                            );
                             send_job_result
                                 .push(JobResult::Waveform(deck_index, waveform))
                                 .expect("Failed sending job result");

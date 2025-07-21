@@ -16,6 +16,8 @@
 - fix panic because of wrong bound checks in `get_sample_or_zero`
 - improve reverse loops
 - fix: handle situation where getting system time fails #125
+### libwaveform 
+- fix scaling issues by always resampling to 44_100hz
 
 ### Gui
 - fix virtuallist not using full height

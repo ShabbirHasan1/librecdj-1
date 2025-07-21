@@ -9,7 +9,7 @@ use crate::{
     command::{Direction, Position, TempoKind},
     queue::Queue,
     ramping::Ramping,
-    resampler::Resampler,
+    resampler::{Resampler, StereoResampler},
     sample_loader::{SampleLoader, SampleLoaderError, Samples},
     state::{FileInfo, LoopState, PlayerState},
     utils::{crossfaded_fill_buffer, fill_buffer},
@@ -70,7 +70,7 @@ pub enum PlayerError {
 pub struct Player {
     pub state: PlayerState,
     pub sample_loader: SampleLoader,
-    pub resampler: Resampler,
+    pub resampler: StereoResampler,
 
     // Some temporary buffers that we need for resampling & looping
     temp_buffer_a_left: Vec<f32>,

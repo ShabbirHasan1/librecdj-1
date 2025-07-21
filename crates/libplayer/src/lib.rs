@@ -6,7 +6,7 @@ mod event;
 mod player;
 mod queue;
 mod ramping;
-mod resampler;
+pub mod resampler;
 mod sample_loader;
 mod state;
 mod time_queue;

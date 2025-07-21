@@ -1,3 +1,5 @@
+use std::result;
+
 use rubato::{
     ResampleResult, SincFixedOut, SincInterpolationParameters, SincInterpolationType, VecResampler,
     WindowFunction,
@@ -17,30 +19,35 @@ pub const MAX_TEMPO_RATIO: f64 = 10.0;
 
 pub type ResamplerResult<T> = Result<T, rubato::ResampleError>;
 
+pub type StereoResampler = Resampler<2>;
+pub type MonoResampler = Resampler<1>;
+
 /// A wrapper around rubato resampler to make the usage easier
 /// and lazily allocates a new rubato resampler if needed.
-pub struct Resampler {
+pub struct Resampler<const CHANNELS: usize> {
     rubato: SincFixedOut<f32>,
     sample_rate_in: f64,
     sample_rate_out: f64,
     chunk_size: usize,
     tempo: f64,
+    resample_ratio: f64,
 }
-impl Default for Resampler {
+impl<const CHANNELS: usize> Default for Resampler<CHANNELS> {
     fn default() -> Self {
         Self::new(48_000.0, 48_000.0, MAX_CHUNK_SIZE)
     }
 }
 
-impl Resampler {
+impl<const CHANNELS: usize> Resampler<CHANNELS> {
     pub fn new(sample_rate_in: f64, sample_rate_out: f64, max_chunk_size: usize) -> Self {
+        let resample_ratio = Self::calculate_resample_ratio(sample_rate_in, sample_rate_out, 1.0);
         #[allow(clippy::expect_used)]
         let rubato = SincFixedOut::<f32>::new(
-            Self::calculate_resample_ratio(sample_rate_in, sample_rate_out, 1.0),
+            resample_ratio,
             (1.0 / MIN_TEMPO_RATIO) as f64,
             RESAMPLER_PARAMETERS,
             max_chunk_size,
-            2,
+            CHANNELS,
         )
         .expect("Failed creating SincFixedOut resampler");
         Self {
@@ -49,6 +56,7 @@ impl Resampler {
             sample_rate_out,
             tempo: 1.0,
             chunk_size: max_chunk_size,
+            resample_ratio,
         }
     }
 
@@ -81,12 +89,12 @@ impl Resampler {
         sample_rate_in: f64,
         sample_rate_out: f64,
     ) -> ResampleResult<()> {
-        self.rubato.set_resample_ratio(
-            Self::calculate_resample_ratio(sample_rate_in, sample_rate_out, self.tempo),
-            false,
-        )?;
+        let resample_ratio =
+            Self::calculate_resample_ratio(sample_rate_in, sample_rate_out, self.tempo);
+        self.rubato.set_resample_ratio(resample_ratio, false)?;
         self.sample_rate_in = sample_rate_in;
         self.sample_rate_out = sample_rate_out;
+        self.resample_ratio = resample_ratio;
         Ok(())
     }
 
@@ -99,7 +107,7 @@ impl Resampler {
     /// rate to the one of the input sample rate. This ratio can be set with this
     /// method. tempo=1.0 means normal playback, 0.5 half as fast, 2.0 twice as fast.
     /// TODO: Is the ratio explanation correct?
-    pub fn set_tempo(&mut self, mut tempo: f64, ramp: bool) -> ResamplerResult<f64> {
+    pub fn set_tempo(&mut self, tempo: f64, ramp: bool) -> ResamplerResult<f64> {
         self.rubato.set_resample_ratio(
             Self::calculate_resample_ratio(self.sample_rate_in, self.sample_rate_out, tempo),
             ramp,
@@ -111,6 +119,10 @@ impl Resampler {
     /// Returns the current tempo
     pub fn tempo(&self) -> f64 {
         self.tempo
+    }
+
+    pub fn resample_ratio(&self) -> f64 {
+        self.resample_ratio
     }
 
     /// Set the chunk_size you want to output next
@@ -140,11 +152,29 @@ impl Resampler {
     /// second the amount of samples written
     pub fn process_into_buffer(
         &mut self,
-        wave_in: &[&[f32]; 2],
-        wave_out: &mut [&mut [f32]; 2],
+        wave_in: &[&[f32]; CHANNELS],
+        wave_out: &mut [&mut [f32]; CHANNELS],
     ) -> ResamplerResult<(usize, usize)> {
         log_error!(
             rubato::Resampler::process_into_buffer(&mut self.rubato, wave_in, wave_out, None,),
+            "Resampling failed because of {:?}"
+        )
+    }
+}
+
+impl MonoResampler {
+    pub fn process_into_buffer_mono(
+        &mut self,
+        wave_in: &[f32],
+        wave_out: &mut [f32],
+    ) -> ResamplerResult<(usize, usize)> {
+        log_error!(
+            rubato::Resampler::process_into_buffer(
+                &mut self.rubato,
+                &[wave_in],
+                &mut [wave_out],
+                None,
+            ),
             "Resampling failed because of {:?}"
         )
     }
