@@ -2,10 +2,10 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use eframe::egui::{
-    self, Color32, CornerRadius, InnerResponse, RichText, Shape, Stroke, TextWrapMode, Ui,
-    Vec2, pos2,
+    self, Color32, CornerRadius, Id, InnerResponse, LayerId, Layout, Rect, RichText, Sense, Shape,
+    Stroke, TextWrapMode, Ui, UiBuilder, Vec2, pos2, vec2,
 };
-use libbackend::library::LibraryItemFile;
+use libbackend::library::{LibraryItem, LibraryItemFile};
 
 use crate::colors::{COLOR_LIBRARY_BACKGROUND, deck_color};
 use crate::egui_extension::LibreCDJUI;
@@ -85,6 +85,56 @@ impl egui::Widget for LibraryWidget<'_> {
                             self.item(ui, library_item_index);
                         });
                     }
+
+                    // Draw cover image
+                    let cover_width = available_size.x * 0.2;
+                    let cover_height = cover_width;
+                    let cover_size = vec2(cover_width, cover_height);
+
+                    if let Some((
+                        _,
+                        LibraryItem::File(LibraryItemFile {
+                            name,
+                            path,
+                            metadata: Some(metadata),
+                            played,
+                        }),
+                    )) = self.library_state.selected()
+                        && metadata.pictures.is_some()
+                    {
+                        ui.scope_builder(
+                            UiBuilder::new()
+                                .layer_id(LayerId::new(egui::Order::Foreground, Id::new("cover"))),
+                            |ui| {
+                                let available_size = ui.window_size();
+                                println!("available_size={available_size:?}");
+                                let cover_pos_a = pos2(0., 0.);
+                                let cover_pos_b = pos2(
+                                    available_size.x - cover_width,
+                                    available_size.y - cover_height,
+                                );
+                                ui.allocate_rect(
+                                    Rect::from_two_pos(cover_pos_a, cover_pos_b),
+                                    Sense::empty(),
+                                );
+                                ui.horizontal(|ui| {
+                                    ui.add_space(available_size.x - cover_width);
+                                    ui.fill(Some(cover_width), Some(cover_height), Color32::RED);
+                                    let picture = metadata.pictures.unwrap()[0];
+                                    let path = "bytes://";
+                                    ui.image(
+                                        egui::Image::from_bytes(
+                                            path,
+                                            Arc::new(picture.data().to_vec()),
+                                        )
+                                        .source(ui.ctx()),
+                                    )
+                                });
+                            },
+                        );
+                    }
+                    // ui.allocate_ui_at_rect(Vec2::new(cover_width, cover_height), |ui| {
+                    // });
                 });
             });
         })

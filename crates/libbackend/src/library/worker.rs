@@ -242,7 +242,7 @@ impl LibraryWorker {
                 };
                 let played = match played {
                     Some(true) => {
-                        if self.mark_played.get(&path).is_none() {
+                        if self.mark_played.get(&path).is_none() && !path.is_empty() {
                             self.mark_played.insert(path.to_owned(), ());
                         }
                         true
@@ -255,7 +255,7 @@ impl LibraryWorker {
                         false
                     }
                     None => {
-                        if self.mark_played.get(&path).is_some() {
+                        if self.mark_played.get(&path).is_some() && !path.is_empty() {
                             self.mark_played.remove(&path);
                             false
                         } else {
