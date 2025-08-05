@@ -26,7 +26,7 @@ pub struct Metadata {
 
     #[serde(skip_serializing)]
     #[serde(skip_deserializing)]
-    pub pictures: Option<Arc<Vec<Picture>>>,
+    pub pictures: Option<Arc<[u8]>>,
 }
 
 impl Metadata {
@@ -129,12 +129,7 @@ pub fn read_metadata(path: impl AsRef<Path>) -> Result<Metadata, LoftyError> {
 
     let pictures = {
         if !tag.pictures().is_empty() {
-            Some(Arc::new(
-                tag.pictures()
-                    .iter()
-                    .map(|x| x.to_owned())
-                    .collect::<Vec<Picture>>(),
-            ))
+            Some(tag.pictures().first().unwrap().data().to_owned())
         } else {
             None
         }
