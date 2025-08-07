@@ -39,7 +39,11 @@ pub enum BeatSize {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum BackendCommand {
     SelectDeck(DeckIndex),
-    CloneDeck(DeckIndex, DeckIndex),
+    CloneDeck {
+        from: DeckIndex,
+        to: DeckIndex,
+        sync_selected_deck: bool,
+    },
     WaveformMode(Option<WaveformMode>),
     MarkDeckPlayed(Deck, Option<bool>),
 }
@@ -331,7 +335,11 @@ impl Backend {
                     None => self.state.waveform_mode.toggle(),
                 }
             }
-            BackendCommand::CloneDeck(from, to) => {
+            BackendCommand::CloneDeck {
+                from,
+                to,
+                sync_selected_deck,
+            } => {
                 // We can't clone from the same deck to the same deck
                 if from == to {
                     error!("Tried to clone deck to itself");
@@ -346,7 +354,9 @@ impl Backend {
                     error!("Gui to audio channel full!");
                     return;
                 }
-                self.set_selected_deck(to);
+                if sync_selected_deck {
+                    self.set_selected_deck(to);
+                }
             }
             BackendCommand::MarkDeckPlayed(deck, played) => {
                 let paths: Vec<String> = match deck {
