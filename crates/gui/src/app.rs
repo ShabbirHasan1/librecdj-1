@@ -10,10 +10,8 @@ use crate::{
 };
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Spacing, Style, Vec2, Visuals};
-use libbackend::{
-    backend::Backend,
-    jack::JackBackend,
-};
+use egui_extras::install_image_loaders;
+use libbackend::{backend::Backend, jack::JackBackend};
 
 pub struct App {
     pub backend: Backend,
@@ -66,6 +64,8 @@ impl App {
 
         setup_fonts(&cc.egui_ctx);
 
+        install_image_loaders(&cc.egui_ctx);
+
         cc.egui_ctx.set_style(Style {
             spacing: Spacing {
                 item_spacing: Vec2::new(0.0, 0.0),
@@ -93,6 +93,7 @@ impl eframe::App for App {
         match self.backend.state.screen {
             libbackend::state::Screen::Main => {
                 egui::CentralPanel::default().show(ctx, |ui| {
+                    ctx.forget_all_images();
                     ui.painter().rect_filled(
                         ui.clip_rect(),
                         CornerRadius::default(),

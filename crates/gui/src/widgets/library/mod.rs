@@ -2,8 +2,8 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use eframe::egui::{
-    self, Color32, CornerRadius, Id, InnerResponse, LayerId, Layout, Rect, RichText, Sense, Shape,
-    Stroke, TextWrapMode, Ui, UiBuilder, Vec2, pos2, vec2,
+    self, Color32, CornerRadius, Id, Image, InnerResponse, LayerId, Layout, Rect, RichText, Sense,
+    Shape, Stroke, TextWrapMode, Ui, UiBuilder, Vec2, Widget, pos2, vec2,
 };
 use libbackend::library::{LibraryItem, LibraryItemFile};
 
@@ -98,16 +98,16 @@ impl egui::Widget for LibraryWidget<'_> {
                             path,
                             metadata: Some(metadata),
                             played,
+                            picture: Some(picture),
                         }),
                     )) = self.library_state.selected()
-                        && metadata.pictures.is_some()
                     {
                         ui.scope_builder(
                             UiBuilder::new()
                                 .layer_id(LayerId::new(egui::Order::Foreground, Id::new("cover"))),
                             |ui| {
                                 let available_size = ui.window_size();
-                                println!("available_size={available_size:?}");
+                                // println!("available_size={available_size:?}");
                                 let cover_pos_a = pos2(0., 0.);
                                 let cover_pos_b = pos2(
                                     available_size.x - cover_width,
@@ -120,15 +120,21 @@ impl egui::Widget for LibraryWidget<'_> {
                                 ui.horizontal(|ui| {
                                     ui.add_space(available_size.x - cover_width);
                                     ui.fill(Some(cover_width), Some(cover_height), Color32::RED);
-                                    let picture = metadata.pictures.unwrap()[0];
-                                    let path = "bytes://";
-                                    ui.image(
-                                        egui::Image::from_bytes(
-                                            path,
-                                            Arc::new(picture.data().to_vec()),
+                                    let file_extension = match picture.mime_type {
+                                        Some(ref file_extension) => file_extension
+                                            .as_str()
+                                            .replace("image/", "")
+                                            .to_lowercase(),
+                                        None => "jpeg".to_string(),
+                                    };
+                                    let path = format!("bytes://{path}.{file_extension}");
+                                    ui.add(
+                                        Image::new(
+                                            Image::from_bytes(path, picture.data.clone())
+                                                .source(ui.ctx()),
                                         )
-                                        .source(ui.ctx()),
-                                    )
+                                        .fit_to_exact_size(vec2(cover_width, cover_height)),
+                                    );
                                 });
                             },
                         );
@@ -243,6 +249,7 @@ impl LibraryWidget<'_> {
                     path: _,
                     metadata,
                     played,
+                    picture: _,
                 }) => {
                     if let Some(metadata) = metadata {
                         render_library_item(

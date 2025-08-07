@@ -138,7 +138,6 @@ impl Into<Metadata> for &EditMetadataState {
                 .unwrap()
                 .value
                 .to_string(),
-            pictures: todo!(),
         }
     }
 }

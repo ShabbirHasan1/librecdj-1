@@ -1,4 +1,4 @@
-use libmetadata::Metadata;
+use libmetadata::{Metadata, Picture};
 
 #[derive(Debug, Clone)]
 pub enum LibraryItem {
@@ -12,6 +12,7 @@ pub struct LibraryItemFile {
     pub name: String,
     pub path: String,
     pub metadata: Option<Metadata>,
+    pub picture: Option<Picture>,
     pub played: bool,
 }
 

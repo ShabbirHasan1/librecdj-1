@@ -1,4 +1,4 @@
-use libmetadata::{read_metadata, write_metadata};
+use libmetadata::{picture::read_picture, read_metadata, write_metadata};
 use std::{
     collections::HashMap,
     fs::File,
@@ -11,7 +11,7 @@ use path_clean::PathClean;
 
 use crossbeam::channel::{Receiver, Sender};
 
-use crate::{keyboardbindings::Deck, library::LibraryItemFile};
+use crate::library::LibraryItemFile;
 
 use super::{
     AtomicUIHeight, LibraryCommand, LibraryEvent, LibraryItem, LibraryState, M3USections,
@@ -316,12 +316,20 @@ fn refresh_folder(path: &Path, mark_played: &HashMap<String, ()>) -> Vec<Library
                     } else {
                         let path = path.join(&name).to_string_lossy().to_string();
                         let metadata = read_metadata(&path).ok();
+                        let picture = match read_picture(&path) {
+                            Ok(picture) => picture,
+                            Err(err) => {
+                                error!("Failed reading picture from path={path}. err={err:?}");
+                                None
+                            }
+                        };
                         let played = mark_played.get(&path).is_some();
                         LibraryItem::File(LibraryItemFile {
                             name,
                             metadata,
                             path,
                             played,
+                            picture,
                         })
                     });
                 }
@@ -410,11 +418,19 @@ fn refresh_m3u(
         }
         let metadata = read_metadata(&path).ok();
         let played = mark_played.get(&path).is_some();
+        let picture = match read_picture(&path) {
+            Ok(picture) => picture,
+            Err(err) => {
+                error!("Failed reading picture from path={path}. err={err:?}");
+                None
+            }
+        };
         items.push(LibraryItem::File(LibraryItemFile {
             name: file_path.file_name().unwrap().to_string_lossy().to_string(),
             path,
             metadata,
             played,
+            picture,
         }));
     }
     let sections = refresh_sections(&items);

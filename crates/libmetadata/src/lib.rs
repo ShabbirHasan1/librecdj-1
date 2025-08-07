@@ -1,10 +1,12 @@
+pub mod picture;
+
 use libkeynotation::Key;
 use lofty::{config::WriteOptions, error::LoftyError, prelude::*, probe::Probe, tag::Tag};
 use serde::{Deserialize, Serialize};
 use std::{path::Path, sync::Arc};
 use tracing::warn;
 
-pub use lofty::picture::*;
+pub use picture::{MimeType, Picture, PictureType};
 
 pub struct PositiveNonZeroF32(pub f32);
 
@@ -23,10 +25,6 @@ pub struct Metadata {
     pub key: String,
     pub comment: String,
     pub mood: String,
-
-    #[serde(skip_serializing)]
-    #[serde(skip_deserializing)]
-    pub pictures: Option<Arc<[u8]>>,
 }
 
 impl Metadata {
@@ -84,7 +82,6 @@ impl Metadata {
             key,
             mood,
             comment,
-            pictures: None,
         })
     }
 }
@@ -127,14 +124,6 @@ pub fn read_metadata(path: impl AsRef<Path>) -> Result<Metadata, LoftyError> {
         }
     };
 
-    let pictures = {
-        if !tag.pictures().is_empty() {
-            Some(tag.pictures().first().unwrap().data().to_owned())
-        } else {
-            None
-        }
-    };
-
     let metadata = Metadata {
         artist: get_tag_string!(ItemKey::TrackArtist),
         title: get_tag_string!(ItemKey::TrackTitle),
@@ -142,7 +131,6 @@ pub fn read_metadata(path: impl AsRef<Path>) -> Result<Metadata, LoftyError> {
         key,
         comment: get_tag_string!(ItemKey::Comment),
         mood: get_tag_string!(ItemKey::Mood),
-        pictures,
     };
     Ok(metadata)
 }

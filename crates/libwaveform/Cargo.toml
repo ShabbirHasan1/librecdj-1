@@ -9,7 +9,3 @@ edition = "2024"
 biquad = "0.4.2"
 libm = "0.2.6"
 tracing.workspace = true
-tracing.workspace = true
-libplayer.workspace = true
-thiserror.workspace = true
-rtrb.workspace = true
