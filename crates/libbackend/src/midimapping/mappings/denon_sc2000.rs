@@ -16,6 +16,7 @@ pub enum MidiNote {
     TrackBrowse = 0x54,
     TrackSelect = 0x28,
     Previous = 0x30,
+    Duplicate = 0x65,
     Browser = 0x64,
     SwitchDeck1 = 0x15,
     SwitchDeck2 = 0x12,
@@ -54,6 +55,8 @@ impl TryFrom<u8> for MidiNote {
     }
 }
 
+const MIDI_BUTTON_PRESSED: u8 = 0x40;
+
 
 const LOOP_SIZES: [f32; 4] = [1.0, 2.0, 4.0, 32.0];
 
@@ -63,6 +66,7 @@ pub struct DenonSC2000 {
 
     shift_pressed: bool,
     key_lock_pressed: bool,
+    duplicate_pressed: bool,
     frames_since_last_led_update: usize,
     last_tempo: Option<f32>,
     force_led_update: bool,
@@ -80,6 +84,7 @@ impl DenonSC2000 {
             active_deck: 0,
             shift_pressed: false,
             key_lock_pressed: false,
+            duplicate_pressed: false,
 
             frames_since_last_led_update: 0,
             force_led_update: true,
@@ -147,10 +152,13 @@ impl MidiMapping for DenonSC2000 {
         let note =midi.note().try_into()?;
         match note {
             MidiNote::Shift => {
-                self.shift_pressed = value == 0x40;
+                self.shift_pressed = value == MIDI_BUTTON_PRESSED;
             }
             MidiNote::KeyLock => {
-                self.key_lock_pressed = value == 0x40;
+                self.key_lock_pressed = value == MIDI_BUTTON_PRESSED;
+            }
+            MidiNote::Duplicate => {
+                self.duplicate_pressed = value == MIDI_BUTTON_PRESSED;
             }
             MidiNote::Cue => {
                 audio_engine.command(AudioEngineCommand::Deck {
@@ -223,14 +231,21 @@ impl MidiMapping for DenonSC2000 {
             | MidiNote::TrackBrowse // This is also Param2Fx3..
                 if status == 0x8 =>
             {
-                self.active_deck = match midi.note().try_into()? {
-                    MidiNote::SwitchDeck1 | MidiNote::DryWetFx2=> 0,
+                let deck = match midi.note().try_into()? {
+                    MidiNote::SwitchDeck1 | MidiNote::DryWetFx2 => 0,
                     MidiNote::SwitchDeck2 | MidiNote::Param1Fx2 => 1,
                     MidiNote::SwitchDeck3 | MidiNote::Param2Fx2 => 2,
                     MidiNote::SwitchDeck4 | MidiNote::TrackBrowse => 3,
                     _ => unreachable!(),
-                };
-                audio_engine.command(AudioEngineCommand::Backend(BackendCommand::SelectDeck(self.active_deck)));
+                };          
+                if self.duplicate_pressed {
+                    audio_engine.command(AudioEngineCommand::Backend(BackendCommand::CloneDeck { from: self.active_deck, to: deck, sync_selected_deck: false }));
+                    
+                } else {
+                    audio_engine.command(AudioEngineCommand::Backend(BackendCommand::SelectDeck(self.active_deck)));
+                    
+                }
+                self.active_deck = deck;
                 self.force_led_update = true;
             }
             MidiNote::TrackBrowse if status == 0xB => {

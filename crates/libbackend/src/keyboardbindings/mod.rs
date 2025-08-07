@@ -268,10 +268,12 @@ impl KeyboardMappingCommand {
                 command,
             }
             .into(),
-            KeyboardMappingCommand::CloneDeck(from, to) => {
-                BackendCommand::CloneDeck(from.to_index(selected_deck), to.to_index(selected_deck))
-                    .into()
+            KeyboardMappingCommand::CloneDeck(from, to) => BackendCommand::CloneDeck {
+                from: from.to_index(selected_deck),
+                to: to.to_index(selected_deck),
+                sync_selected_deck: true,
             }
+            .into(),
         }
     }
 }

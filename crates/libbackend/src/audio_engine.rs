@@ -25,7 +25,9 @@ pub enum AudioEngineCommand {
         command: PlayerCommand,
     },
     CloneDeck {
+        /// From
         from: usize,
+        /// To
         to: usize,
     },
     Library(LibraryCommand),
