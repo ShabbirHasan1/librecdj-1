@@ -1,6 +1,6 @@
 [package]
 name = "libscratchengine"
-version = "0.5.2"
+version = "--workspace"
 edition = "2024"
 
 [dependencies]
