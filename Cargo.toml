@@ -100,11 +100,11 @@ chrono = "0.4.38"
 # gui
 	# features=["wayland", "x11", "accesskit", "default_fonts", "wgpu"],
 	# default-features = false,
-eframe = { version="0.31.0", features=["accesskit"], git="https://github.com/obsoleszenz/egui.git", branch="feat_egui_event_key_include_text_0_31_1" }
+eframe = { features=["accesskit"], git="https://github.com/obsoleszenz/egui.git", branch="feat_egui_event_key_include_text" }
 # egui_plot = "0.31.0"
-egui_extras = { version="0.31.0", features=["all_loaders"], git="https://github.com/obsoleszenz/egui.git", branch="feat_egui_event_key_include_text_0_31_1" }
+egui_extras = { features=["all_loaders"], git="https://github.com/obsoleszenz/egui.git", branch="feat_egui_event_key_include_text" }
 image = { version = "0.25", features = ["jpeg", "png"] } # Add the types you want support for
-egui_flex = "0.1.1"
+# egui_flex = "0.1.1"
 
 # parsing
 ron = "0.8.1"

@@ -1,6 +1,6 @@
-use eframe::egui::{
-    Color32, InnerResponse, Rect, Stroke, TextWrapMode, Ui, UiBuilder, Vec2,
-    pos2, vec2,
+use eframe::{
+    Frame,
+    egui::{Color32, InnerResponse, Rect, Stroke, TextWrapMode, Ui, UiBuilder, Vec2, pos2, vec2},
 };
 
 pub trait LibreCDJUI {
@@ -51,6 +51,8 @@ impl LibreCDJUI for Ui {
         self.allocate_new_ui(UiBuilder::new().max_rect(rect), |ui| {
             ui.set_min_width(size.x);
             ui.set_min_height(size.y);
+            ui.set_max_width(size.x);
+            ui.set_max_height(size.y);
             ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
             add_contents(ui)
         })
