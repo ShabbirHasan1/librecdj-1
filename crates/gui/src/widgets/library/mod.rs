@@ -114,23 +114,20 @@ impl egui::Widget for LibraryWidget<'_> {
                 )) = self.library_state.selected()
                 {
                     println!("available_size={available_size:?}");
-                    ui.horizontal(|ui| {
-                        // ui.add_space(width_cover);
-                        let file_extension = match picture.mime_type {
-                            Some(ref file_extension) => {
-                                file_extension.as_str().replace("image/", "").to_lowercase()
-                            }
-                            None => "jpeg".to_string(),
-                        };
-                        let path = format!("bytes://{path}.{file_extension}");
-                        ui.add(
-                            Image::new(
-                                Image::from_bytes(path, picture.data.clone()).source(ui.ctx()),
-                            )
+                    // ui.add_space(width_cover);
+                    let file_extension = match picture.mime_type {
+                        Some(ref file_extension) => {
+                            file_extension.as_str().replace("image/", "").to_lowercase()
+                        }
+                        None => "jpeg".to_string(),
+                    };
+                    let path = format!("bytes://{path}.{file_extension}");
+                    ui.add(
+                        Image::new(Image::from_bytes(path, picture.data.clone()).source(ui.ctx()))
+                            .bg_fill(Color32::WHITE)
                             .show_loading_spinner(false)
                             .fit_to_exact_size(vec2(width_cover, cover_height)),
-                        );
-                    });
+                    );
                 }
             })
         })
