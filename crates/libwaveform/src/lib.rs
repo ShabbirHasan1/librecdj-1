@@ -1,3 +1,5 @@
+pub mod shadowbuffer;
+
 use biquad::{Biquad, Coefficients, DirectForm2Transposed, Q_BUTTERWORTH_F32, ToHertz, Type};
 use libplayer::resampler::{MonoResampler, Resampler};
 use std::sync::Arc;
