@@ -3,6 +3,7 @@ use rtrb::{Consumer, Producer};
 use serde::{Deserialize, Serialize};
 use std::{
     any::Any,
+    collections::VecDeque,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -48,6 +49,10 @@ pub enum BackendCommand {
     MarkDeckPlayed(Deck, Option<bool>),
 }
 
+pub enum BackendEvent {
+    ClearImages,
+}
+
 /// Start and control the backend.
 /// This starts multiple threads including the audio thread.
 pub struct Backend {
@@ -62,6 +67,8 @@ pub struct Backend {
     pub library: Library,
 
     pub keyboard_bindings: KeyboardBindings,
+
+    pub event_queue: VecDeque<BackendEvent>,
 }
 
 impl Backend {
@@ -130,6 +137,7 @@ impl Backend {
             state: State::default(),
             library: Library::new(),
             keyboard_bindings,
+            event_queue: VecDeque::new(),
         }
     }
 
@@ -221,6 +229,7 @@ impl Backend {
                         }
                     }
                 }
+                LibraryEvent::ClearImages => self.push_event(BackendEvent::ClearImages),
             }
         }
 
@@ -307,6 +316,14 @@ impl Backend {
         } else {
             main_bpm
         }
+    }
+
+    pub(crate) fn push_event(&mut self, event: BackendEvent) {
+        self.event_queue.push_back(event);
+    }
+
+    pub fn pop_event(&mut self) -> Option<BackendEvent> {
+        self.event_queue.pop_front()
     }
 
     pub fn deck_command(&mut self, deck_index: usize, command: PlayerCommand) {

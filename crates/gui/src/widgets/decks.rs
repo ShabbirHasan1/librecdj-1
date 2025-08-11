@@ -115,7 +115,7 @@ impl<'a> DeckWidget<'a> {
                     Color32::WHITE,
                 )));
             });
-            ui.with_layout(Layout::top_down(egui::Align::Min), |mut ui| {
+            ui.with_layout(Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_width(WIDTH_INFO);
                 // Artist & Title
                 let title = if metadata.artist.is_empty() && metadata.title.is_empty() {

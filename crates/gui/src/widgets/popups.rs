@@ -291,11 +291,8 @@ impl egui::Widget for Popup<'_> {
                                                                 .min;
                                                             let ccursor =
                                                                 CCursor::new(item.cursor);
-                                                            let cursor = galley.from_ccursor(
-                                                                ccursor
-                                                            );
 
-                                                            let cursor_pos = galley.pos_from_cursor(&cursor).min.x;
+                                                            let cursor_pos = galley.pos_from_cursor(ccursor).min.x;
                                                             let desired_inner_size = vec2(ui.available_width(), row_height * 2.);
                                                             let visible_range = 0.0..=desired_inner_size.x;
 
@@ -313,7 +310,7 @@ impl egui::Widget for Popup<'_> {
 
                                                             galley_pos -= vec2(offset_x, 0.0);
                                                             let primary_cursor_rect = cursor_rect(
-                                                                &galley, &cursor, row_height,
+                                                                &galley, &ccursor, row_height,
                                                             )
                                                             .translate(galley_pos.to_vec2());
 

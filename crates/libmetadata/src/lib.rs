@@ -1,8 +1,12 @@
+pub mod picture;
+
 use libkeynotation::Key;
 use lofty::{config::WriteOptions, error::LoftyError, prelude::*, probe::Probe, tag::Tag};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 use tracing::warn;
+
+pub use picture::{MimeType, Picture, PictureType};
 
 pub struct PositiveNonZeroF32(pub f32);
 

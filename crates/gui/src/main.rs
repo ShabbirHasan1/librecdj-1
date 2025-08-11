@@ -7,7 +7,7 @@ mod key_handling;
 mod widgets;
 
 use crate::app::App;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use libbackend::{
     audio_engine::{AudioEngine, AudioEngineCommand, AudioEngineToGUIMessage},
     backend::Backend,

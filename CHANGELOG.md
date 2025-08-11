@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### General
+- 🖼 Display cover images 
+
 ## v0.5.3 -- 10.08.2025
 
 ### General

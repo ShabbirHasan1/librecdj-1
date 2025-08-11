@@ -10,10 +10,8 @@ use crate::{
 };
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Spacing, Style, Vec2, Visuals};
-use libbackend::{
-    backend::Backend,
-    jack::JackBackend,
-};
+use egui_extras::install_image_loaders;
+use libbackend::{backend::Backend, jack::JackBackend};
 
 pub struct App {
     pub backend: Backend,
@@ -66,6 +64,8 @@ impl App {
 
         setup_fonts(&cc.egui_ctx);
 
+        install_image_loaders(&cc.egui_ctx);
+
         cc.egui_ctx.set_style(Style {
             spacing: Spacing {
                 item_spacing: Vec2::new(0.0, 0.0),
@@ -89,6 +89,24 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        while let Some(backend_event) = self.backend.pop_event() {
+            match backend_event {
+                libbackend::backend::BackendEvent::ClearImages => {
+                    ctx.forget_all_images();
+                }
+            }
+        }
+
+        // Make sure image loaders never grow bigger then 100mb
+        let image_loaders_unlocked = ctx.loaders().image.clone();
+        let mut image_loaders = image_loaders_unlocked.lock();
+        for image_loader in image_loaders.iter_mut() {
+            const MAX_IMAGE_LOADER_CACHE: usize = 1024 * 1024 * 100;
+            if image_loader.byte_size() >= MAX_IMAGE_LOADER_CACHE {
+                image_loader.forget_all();
+            }
+        }
+
         self.backend.calculate_state();
         match self.backend.state.screen {
             libbackend::state::Screen::Main => {

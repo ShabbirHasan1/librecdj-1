@@ -8,4 +8,4 @@ edition = "2024"
 [dependencies]
 biquad = "0.4.2"
 libm = "0.2.6"
-tracing = {workspace=true}
+tracing.workspace = true

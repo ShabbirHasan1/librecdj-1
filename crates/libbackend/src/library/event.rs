@@ -8,4 +8,5 @@ pub enum LibraryEvent {
         play: bool,
     },
     SetMarkPlayed(String, bool),
+    ClearImages,
 }
