@@ -33,7 +33,7 @@ pub fn on_raw_input_hook(app: &mut App, ctx: &egui::Context, raw_input: &mut egu
                         Some(key_code) => key_code,
                         None => continue,
                     };
-                    
+
                     convert_egui_modifiers_to_lcdj_key(modifiers, lcdj_key_code)
                 };
 
@@ -172,6 +172,7 @@ pub fn convert_egui_key_to_lcdj_key_code(key: &egui::Key) -> Option<LCDJKeyCode>
         egui::Key::Exclamationmark => LCDJKeyCode::Char('!'),
         egui::Key::OpenCurlyBracket => LCDJKeyCode::Char('{'),
         egui::Key::CloseCurlyBracket => LCDJKeyCode::Char('}'),
+        egui::Key::BrowserBack => return None,
     })
 }
 

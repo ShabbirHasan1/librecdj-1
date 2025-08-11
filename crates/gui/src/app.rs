@@ -89,11 +89,28 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        while let Some(backend_event) = self.backend.pop_event() {
+            match backend_event {
+                libbackend::backend::BackendEvent::ClearImages => {
+                    ctx.forget_all_images();
+                }
+            }
+        }
+
+        // Make sure image loaders never grow bigger then 100mb
+        let image_loaders_unlocked = ctx.loaders().image.clone();
+        let mut image_loaders = image_loaders_unlocked.lock();
+        for image_loader in image_loaders.iter_mut() {
+            const MAX_IMAGE_LOADER_CACHE: usize = 1024 * 1024 * 100;
+            if image_loader.byte_size() >= MAX_IMAGE_LOADER_CACHE {
+                image_loader.forget_all();
+            }
+        }
+
         self.backend.calculate_state();
         match self.backend.state.screen {
             libbackend::state::Screen::Main => {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    ctx.forget_all_images();
                     ui.painter().rect_filled(
                         ui.clip_rect(),
                         CornerRadius::default(),

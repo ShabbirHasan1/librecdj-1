@@ -37,7 +37,12 @@ impl<'a> LibraryWidget<'a> {
 impl egui::Widget for LibraryWidget<'_> {
     fn ui(mut self, ui: &mut Ui) -> egui::Response {
         let available_size = ui.available_size();
-        ui.style_no_spacing();
+        let width_cover = available_size.x / 6.;
+        let width_library_list = available_size.x - WIDTH_INDICATOR - width_cover;
+        println!("1 available_size={available_size}");
+        println!("WIDTH_INDICATOR={WIDTH_INDICATOR}");
+        println!("width_cover={width_cover}");
+        println!("width_library_list={width_library_list}");
 
         ui.horizontal(|ui| {
             ui.container(WIDTH_INDICATOR, available_size.y, |ui| {
@@ -49,10 +54,10 @@ impl egui::Widget for LibraryWidget<'_> {
                     stroke: Stroke::new(1.5, Color32::BLACK),
                 });
             });
-            ui.container(None, None, |ui| {
+            ui.container(width_library_list, None, |ui| {
                 ui.vertical(|ui| {
                     let height = available_size.y;
-                    let width = available_size.x;
+                    let width = width_library_list;
 
                     ui.painter().rect_filled(
                         ui.available_rect(),
@@ -82,75 +87,67 @@ impl egui::Widget for LibraryWidget<'_> {
 
                     for library_item_index in virtual_list_range.0..=virtual_list_range.1 {
                         ui.add_horizontal_full_space(Vec2::new(width, real_item_height), |ui| {
-                            self.item(ui, library_item_index);
+                            self.item(ui, width_library_list, library_item_index);
                         });
                     }
 
-                    // Draw cover image
-                    let cover_width = available_size.x * 0.2;
-                    let cover_height = cover_width;
-                    let cover_size = vec2(cover_width, cover_height);
-
-                    if let Some((
-                        _,
-                        LibraryItem::File(LibraryItemFile {
-                            name,
-                            path,
-                            metadata: Some(metadata),
-                            played,
-                            picture: Some(picture),
-                        }),
-                    )) = self.library_state.selected()
-                    {
-                        ui.scope_builder(
-                            UiBuilder::new()
-                                .layer_id(LayerId::new(egui::Order::Foreground, Id::new("cover"))),
-                            |ui| {
-                                let available_size = ui.window_size();
-                                // println!("available_size={available_size:?}");
-                                let cover_pos_a = pos2(0., 0.);
-                                let cover_pos_b = pos2(
-                                    available_size.x - cover_width,
-                                    available_size.y - cover_height,
-                                );
-                                ui.allocate_rect(
-                                    Rect::from_two_pos(cover_pos_a, cover_pos_b),
-                                    Sense::empty(),
-                                );
-                                ui.horizontal(|ui| {
-                                    ui.add_space(available_size.x - cover_width);
-                                    ui.fill(Some(cover_width), Some(cover_height), Color32::RED);
-                                    let file_extension = match picture.mime_type {
-                                        Some(ref file_extension) => file_extension
-                                            .as_str()
-                                            .replace("image/", "")
-                                            .to_lowercase(),
-                                        None => "jpeg".to_string(),
-                                    };
-                                    let path = format!("bytes://{path}.{file_extension}");
-                                    ui.add(
-                                        Image::new(
-                                            Image::from_bytes(path, picture.data.clone())
-                                                .source(ui.ctx()),
-                                        )
-                                        .fit_to_exact_size(vec2(cover_width, cover_height)),
-                                    );
-                                });
-                            },
-                        );
-                    }
                     // ui.allocate_ui_at_rect(Vec2::new(cover_width, cover_height), |ui| {
                     // });
                 });
             });
+            ui.container(width_cover, None, |ui| {
+                // Draw cover image
+                let cover_height = width_cover;
+                let cover_size = vec2(width_cover, cover_height);
+                println!("available_size={:?}", ui.available_size());
+                println!("cursor={:?}", ui.cursor());
+
+                if let Some((
+                    _,
+                    LibraryItem::File(LibraryItemFile {
+                        name,
+                        path,
+                        metadata: Some(metadata),
+                        played,
+                        picture: Some(picture),
+                    }),
+                )) = self.library_state.selected()
+                {
+                    println!("available_size={available_size:?}");
+                    ui.horizontal(|ui| {
+                        // ui.add_space(width_cover);
+                        let file_extension = match picture.mime_type {
+                            Some(ref file_extension) => {
+                                file_extension.as_str().replace("image/", "").to_lowercase()
+                            }
+                            None => "jpeg".to_string(),
+                        };
+                        let path = format!("bytes://{path}.{file_extension}");
+                        ui.add(
+                            Image::new(
+                                Image::from_bytes(path, picture.data.clone()).source(ui.ctx()),
+                            )
+                            .show_loading_spinner(false)
+                            .fit_to_exact_size(vec2(width_cover, cover_height)),
+                        );
+                    });
+                }
+            })
         })
         .response
     }
 }
 
 impl LibraryWidget<'_> {
-    pub fn item(&mut self, ui: &mut Ui, library_item_index: i64) {
-        let available_rect = ui.available_rect();
+    pub fn item(
+        &mut self,
+        ui: &mut Ui,
+        max_width: impl Into<Option<f32>>,
+        library_item_index: i64,
+    ) {
+        let max_width: Option<f32> = max_width.into();
+        let max_width: f32 = max_width.unwrap_or_else(|| ui.available_width());
+        let available_rect = ui.available_rect().with_max_x(max_width);
         fn add_col<R>(
             ui: &mut Ui,
             width: f32,
@@ -159,6 +156,7 @@ impl LibraryWidget<'_> {
         ) -> InnerResponse<R> {
             ui.container(width, height, |ui| {
                 ui.set_min_width(width);
+                ui.set_max_width(width);
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
                 add_contents(ui)
             })
@@ -206,7 +204,8 @@ impl LibraryWidget<'_> {
                     ui.label(rich_text)
                 };
                 ui.add_space(LIBRARY_PADDING_LEFT);
-                let available_width = ui.available_width() - 2. * LIBRARY_PADDING_LEFT;
+                let available_width =
+                    max_width - 2. * LIBRARY_PADDING_LEFT - 5. * LIBRARY_COLUMN_SPACING;
                 add_col(ui, 0.05 * available_width, available_rect.height(), |ui| {
                     ui_label_strikedthrough_if_played(ui, &format!("{:.2}", bpm.unwrap_or(0.0)))
                 });

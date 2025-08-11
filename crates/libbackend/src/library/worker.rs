@@ -72,6 +72,9 @@ impl LibraryWorker {
                         self.state.items = refresh_folder(&self.state.path, &self.mark_played);
                         self.state.selected = 0;
                         self.state.is_playlist = false;
+
+                        // We entered a new director, so clear old images
+                        self.send_event.send(LibraryEvent::ClearImages).unwrap();
                     }
                     LibraryItem::File(LibraryItemFile { name, .. }) => {
                         if name.ends_with(".m3u") || name.ends_with(".m3u8") {
@@ -85,6 +88,9 @@ impl LibraryWorker {
                                 self.state.selected = 0;
                                 self.state.is_playlist = true;
                             }
+
+                            // We loaded a playlist, so clear old images
+                            self.send_event.send(LibraryEvent::ClearImages).unwrap();
                         } else if load.is_some() {
                             self.load_audio_file(self.state.selected, load);
                         }
@@ -120,6 +126,9 @@ impl LibraryWorker {
                         .unwrap_or(0);
                     self.state.sections.clear();
                     self.state.is_playlist = false;
+
+                    // We went up in the library, so clear images
+                    self.send_event.send(LibraryEvent::ClearImages).unwrap();
                 };
             }
             LibraryCommand::Move { position, load } => {
@@ -206,19 +215,24 @@ impl LibraryWorker {
                 debug!("{:?}", self.state.items);
                 self.state.sections = refresh_sections(&self.state.items);
                 write_m3u(&self.state.path, &self.state.items).expect("Failed writing m3u");
+                self.send_event.send(LibraryEvent::ClearImages).unwrap();
             }
             LibraryCommand::Refresh => {
                 (self.state.items, self.state.sections) = if self.state.is_playlist {
                     refresh_m3u(&self.state.path, &self.mark_played).unwrap()
                 } else {
                     (refresh_folder(&self.state.path, &self.mark_played), vec![])
-                }
+                };
+                self.send_event.send(LibraryEvent::ClearImages).unwrap();
             }
             LibraryCommand::WriteMetadata { path, metadata } => {
                 if let Err(err) = write_metadata(&path, &metadata) {
                     error!("Failed writing metadata to path={}. err={err:?}", path);
                 }
                 self.command(LibraryCommand::Refresh);
+
+                // We updated metadata, so clear images
+                self.send_event.send(LibraryEvent::ClearImages).unwrap();
             }
             LibraryCommand::MarkPlayed(kind, played) => {
                 let path = match kind {
