@@ -42,9 +42,17 @@ impl Library {
         let ui_height = Arc::new(RwLock::new(AtomicUIHeight::new()));
         let library_path =
             PathBuf::from(env::var("LIBRARY").unwrap_or("/home/k/Musik/Techno/".to_string()));
-        let history_playlist_path = env::var("HISTORY")
-            .ok()
-            .map(|p| PathBuf::from(p).join("librecdj-history-1.m3u"));
+        let history_playlist_path = env::var("HISTORY").ok().map(|p| {
+            let date = chrono::Local::now().format("%d-%m-%Y_%H-%M");
+            let filename = format!("librecdj-history_{date}.m3u");
+            let history_playlist_path = PathBuf::from(p).join(filename);
+            info!(
+                "Saving history to {}",
+                history_playlist_path.to_string_lossy()
+            );
+
+            history_playlist_path
+        });
 
         LibraryWorker::new(
             library_path,

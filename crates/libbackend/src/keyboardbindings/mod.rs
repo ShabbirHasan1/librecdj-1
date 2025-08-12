@@ -3,7 +3,6 @@ mod key_code;
 mod key_combination;
 pub mod key_event;
 
-use crossterm::event::KeyCode;
 pub use key_code::*;
 use thiserror::Error;
 

@@ -13,9 +13,15 @@ use libbackend::{
     backend::Backend,
     jack::JackBackend,
 };
+use tracing::level_filters::LevelFilter;
+use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<(), anyhow::Error> {
-    tracing_subscriber::fmt::init();
+    let env_filter = EnvFilter::builder()
+        .with_default_directive(LevelFilter::INFO.into())
+        .parse("")
+        .unwrap();
+    tracing_subscriber::fmt().with_env_filter(env_filter).init();
 
     let (backend, jack_backend) = start_backend()?;
 
