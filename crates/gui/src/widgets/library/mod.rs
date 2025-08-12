@@ -39,10 +39,10 @@ impl egui::Widget for LibraryWidget<'_> {
         let available_size = ui.available_size();
         let width_cover = available_size.x / 6.;
         let width_library_list = available_size.x - WIDTH_INDICATOR - width_cover;
-        println!("1 available_size={available_size}");
-        println!("WIDTH_INDICATOR={WIDTH_INDICATOR}");
-        println!("width_cover={width_cover}");
-        println!("width_library_list={width_library_list}");
+        // println!("1 available_size={available_size}");
+        // println!("WIDTH_INDICATOR={WIDTH_INDICATOR}");
+        // println!("width_cover={width_cover}");
+        // println!("width_library_list={width_library_list}");
 
         ui.horizontal(|ui| {
             ui.container(WIDTH_INDICATOR, available_size.y, |ui| {
@@ -99,8 +99,8 @@ impl egui::Widget for LibraryWidget<'_> {
                 // Draw cover image
                 let cover_height = width_cover;
                 let cover_size = vec2(width_cover, cover_height);
-                println!("available_size={:?}", ui.available_size());
-                println!("cursor={:?}", ui.cursor());
+                // println!("available_size={:?}", ui.available_size());
+                // println!("cursor={:?}", ui.cursor());
 
                 if let Some((
                     _,
@@ -113,7 +113,7 @@ impl egui::Widget for LibraryWidget<'_> {
                     }),
                 )) = self.library_state.selected()
                 {
-                    println!("available_size={available_size:?}");
+                    // println!("available_size={available_size:?}");
                     // ui.add_space(width_cover);
                     let file_extension = match picture.mime_type {
                         Some(ref file_extension) => {

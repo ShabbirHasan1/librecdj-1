@@ -2285,9 +2285,6 @@ version = "0.5.3"
 dependencies = [
  "biquad",
  "libm 0.2.11",
- "libplayer",
- "rtrb",
- "thiserror 1.0.69",
  "tracing",
 ]
 
