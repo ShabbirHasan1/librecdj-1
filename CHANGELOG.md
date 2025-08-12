@@ -4,6 +4,7 @@
 
 ### General
 - 🖼 Display cover images 
+- ✏️Safe played tracks to a history playlist
 
 ### libbackend
 - library: Fix marking path="" as played if no track is playing for a 1 minute
