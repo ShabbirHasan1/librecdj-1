@@ -42,9 +42,13 @@ impl Library {
         let ui_height = Arc::new(RwLock::new(AtomicUIHeight::new()));
         let library_path =
             PathBuf::from(env::var("LIBRARY").unwrap_or("/home/k/Musik/Techno/".to_string()));
+        let history_playlist_path = env::var("HISTORY")
+            .ok()
+            .map(|p| PathBuf::from(p).join("librecdj-history-1.m3u"));
 
         LibraryWorker::new(
             library_path,
+            history_playlist_path,
             state_tx,
             action_rx,
             send_event,

@@ -1,7 +1,8 @@
 use libmetadata::{picture::read_picture, read_metadata, write_metadata};
+use std::io::Write;
 use std::{
     collections::HashMap,
-    fs::File,
+    fs::{File, OpenOptions},
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
     sync::{Arc, RwLock},
@@ -25,11 +26,13 @@ pub(crate) struct LibraryWorker {
     ui_height: Arc<RwLock<AtomicUIHeight>>,
     state: LibraryState,
     mark_played: HashMap<String, ()>,
+    mark_played_playlist_file: Option<PathBuf>,
 }
 
 impl LibraryWorker {
     pub fn new(
         path: PathBuf,
+        mark_played_playlist_file: Option<PathBuf>,
         state_tx: Sender<LibraryState>,
         command_rx: Receiver<LibraryCommand>,
         send_event: Sender<LibraryEvent>,
@@ -45,6 +48,7 @@ impl LibraryWorker {
                 ..Default::default()
             },
             mark_played: HashMap::new(),
+            mark_played_playlist_file,
         }
     }
     pub fn spawn(self) {
@@ -60,6 +64,7 @@ impl LibraryWorker {
     }
 
     pub fn command(&mut self, command: LibraryCommand) {
+        println!("library_command={command:?}");
         match command {
             LibraryCommand::Select { load } => {
                 let item = match self.state.items.get(self.state.selected) {
@@ -256,7 +261,9 @@ impl LibraryWorker {
                     }
                     MarkPlayedKind::Path(path) => path.to_owned(),
                 };
+
                 let played = match played {
+                    // Force set the track as marked
                     Some(true) => {
                         if self.mark_played.get(&path).is_none() && !path.is_empty() {
                             self.mark_played.insert(path.to_owned(), ());
@@ -264,22 +271,58 @@ impl LibraryWorker {
                         true
                     }
 
+                    // Force set the track as not marked
                     Some(false) => {
                         if self.mark_played.get(&path).is_some() {
                             self.mark_played.remove(&path);
                         }
                         false
                     }
+                    // None means toggle/flip
                     None => {
                         if self.mark_played.get(&path).is_some() && !path.is_empty() {
+                            // Track is marked as played, so remove the mark
                             self.mark_played.remove(&path);
                             false
                         } else {
+                            // Track is not marked as played, so mark it
                             self.mark_played.insert(path.to_owned(), ());
                             true
                         }
                     }
                 };
+
+                println!(
+                    "mark_played_playlist_file={:?}",
+                    self.mark_played_playlist_file
+                );
+                if let Some(mark_played_playlist_file) = &self.mark_played_playlist_file {
+                    if played {
+                        info!(
+                            "Mark track as played. path={path:?}; history_file={mark_played_playlist_file:?}"
+                        );
+
+                        match OpenOptions::new()
+                            .create(true)
+                            .write(true)
+                            .append(true)
+                            .open(mark_played_playlist_file)
+                        {
+                            Ok(mut file) => {
+                                let line = path.to_string();
+                                if let Err(e) = writeln!(file, "{}", line) {
+                                    error!("Couldn't write to file: {}", e);
+                                }
+                            }
+                            Err(err) => {
+                                error!(
+                                    "Failed opening history playlist file. path={mark_played_playlist_file:?}. err={err:?}"
+                                );
+                            }
+                        };
+                    }
+                }
+
                 self.command(LibraryCommand::Refresh);
                 self.send_event
                     .send(LibraryEvent::SetMarkPlayed(path, played))
