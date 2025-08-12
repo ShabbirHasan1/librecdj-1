@@ -245,7 +245,9 @@ impl LibraryWorker {
                             }
                         };
                         match item {
-                            LibraryItem::File(LibraryItemFile { path, .. }) => path.to_owned(),
+                            LibraryItem::File(LibraryItemFile { path, .. }) if !path.is_empty() => {
+                                path.to_owned()
+                            }
                             _ => {
                                 error!("Selected item is not a file, can't mark as played");
                                 return;

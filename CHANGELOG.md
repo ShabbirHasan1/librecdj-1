@@ -5,6 +5,9 @@
 ### General
 - 🖼 Display cover images 
 
+### libbackend
+- library: Fix marking path="" as played if no track is playing for a 1 minute
+
 ## v0.5.3 -- 10.08.2025
 
 ### General
