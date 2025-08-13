@@ -75,8 +75,8 @@ impl TryFrom<String> for LCDJKeyCode {
     fn try_from(value: String) -> Result<Self, Self::Error> {
         Ok(if value.len() == 1 {
             LCDJKeyCode::Char(value.chars().nth(0).unwrap())
-        } else if value.starts_with('F') && value.len() == 2 {
-            let num = value.chars().nth(1).ok_or(KeyFromStrError)?;
+        } else if value.starts_with('F') {
+            let num = value.replace("F", "");
             let num = num
                 .to_string()
                 .as_str()

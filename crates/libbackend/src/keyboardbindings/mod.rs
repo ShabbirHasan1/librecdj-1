@@ -205,7 +205,7 @@ pub enum KeyboardMappingCommand {
 }
 
 #[derive(Debug, Deserialize, Serialize, Copy, Clone, PartialEq)]
-pub(crate) enum Deck {
+pub enum Deck {
     One,
     Two,
     Three,

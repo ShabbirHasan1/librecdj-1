@@ -11,7 +11,11 @@ use crate::{
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Spacing, Style, Vec2, Visuals};
 use egui_extras::install_image_loaders;
-use libbackend::{backend::Backend, jack::JackBackend};
+use libbackend::{
+    backend::{Backend, BackendEvent},
+    jack::JackBackend,
+};
+use tracing::debug;
 
 pub struct App {
     pub backend: Backend,
@@ -90,10 +94,20 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Some(backend_event) = self.backend.pop_event() {
+            debug!("backend_event={backend_event:?}");
             match backend_event {
-                libbackend::backend::BackendEvent::ClearImages => {
+                BackendEvent::ClearImages => {
                     ctx.forget_all_images();
                 }
+                BackendEvent::FullScreen(toggle) => match toggle {
+                    Some(enable_fullscreen) => {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(enable_fullscreen))
+                    }
+                    None => {
+                        let is_fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!is_fullscreen));
+                    }
+                },
             }
         }
 

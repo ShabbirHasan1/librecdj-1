@@ -6,17 +6,16 @@ use tracing::{debug, trace};
 
 use crate::app::App;
 
-pub fn on_raw_input_hook(app: &mut App, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+pub fn on_raw_input_hook(app: &mut App, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
     for event in raw_input.events.iter() {
         debug!("event = {event:?}");
         match event {
             egui::Event::Key {
                 key,
-                physical_key,
                 pressed,
-                repeat,
                 modifiers,
                 text,
+                ..
             } => {
                 // If we have a text representation, interpret it as a single char.
                 let lcdj_key_combination = if let Some(text) = text {
@@ -47,14 +46,6 @@ pub fn on_raw_input_hook(app: &mut App, ctx: &egui::Context, raw_input: &mut egu
                 );
 
                 trace!("lcdj_key_event={lcdj_key_event:?}");
-
-                // Hack for having Fullscreen with F11
-                if lcdj_key_event.combination() == &LCDJKeyCombination::Single(LCDJKeyCode::F(11))
-                    && lcdj_key_event.is_press()
-                {
-                    let is_fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!is_fullscreen));
-                }
 
                 app.backend.on_key(lcdj_key_event);
             }

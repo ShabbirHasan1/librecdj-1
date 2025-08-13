@@ -58,10 +58,13 @@
         "F2":   Action(Deck(Two,   Select)),
         "F3":   Action(Deck(Three, Select)),
         "F4":   Action(Deck(Four,  Select)),
+
         "S-F1": Action(Selected(CloneTo(One))),
         "S-F2": Action(Selected(CloneTo(Two))),
         "S-F3": Action(Selected(CloneTo(Three))),
         "S-F4": Action(Selected(CloneTo(Four))),
+
+        "F11":  Action(ToggleFullScreen),
 
         // Change waveform size
         "Spacebar": Action(ToggleWaveformZoom),

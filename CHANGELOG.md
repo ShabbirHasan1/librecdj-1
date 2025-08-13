@@ -8,6 +8,7 @@
 
 ### libbackend
 - library: Fix marking path="" as played if no track is playing for a 1 minute
+- keyboardbindings: Make toggle fullscreen mappable and add to default keyboard mappings
 
 ## v0.5.3 -- 10.08.2025
 

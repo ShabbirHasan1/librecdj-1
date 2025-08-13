@@ -27,6 +27,7 @@ pub enum Action {
     Deck(Deck, DeckAction),
     Library(LibraryCommand),
     ToggleWaveformZoom,
+    ToggleFullScreen,
 }
 
 impl Action {
@@ -43,6 +44,9 @@ impl Action {
             Action::Deck(deck, a) => a.into_expr(deck),
             Action::Library(library_command) => vec![IfPressOrRepeat(Box::new(Expr::Command(
                 KeyboardMappingCommand::Library(library_command),
+            )))],
+            Action::ToggleFullScreen => vec![IfPressOrRepeat(Box::new(Expr::Command(
+                KeyboardMappingCommand::Backend(BackendCommand::FullScreen(None)),
             )))],
         }
     }

@@ -47,10 +47,13 @@ pub enum BackendCommand {
     },
     WaveformMode(Option<WaveformMode>),
     MarkDeckPlayed(Deck, Option<bool>),
+    FullScreen(Option<bool>),
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum BackendEvent {
     ClearImages,
+    FullScreen(Option<bool>),
 }
 
 /// Start and control the backend.
@@ -399,6 +402,9 @@ impl Backend {
                         played,
                     ));
                 });
+            }
+            BackendCommand::FullScreen(toggle) => {
+                self.push_event(BackendEvent::FullScreen(toggle));
             }
         }
     }

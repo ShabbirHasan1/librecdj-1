@@ -64,6 +64,8 @@
         "S-F3": Action(Selected(CloneTo(Three))),
         "S-F4": Action(Selected(CloneTo(Four))),
 
+        "F11":  Action(ToggleFullScreen),
+
         // Change waveform size
         "Spacebar": Action(ToggleWaveformZoom),
 
