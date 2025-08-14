@@ -269,15 +269,13 @@ impl LibraryWorker {
                     MarkPlayedKind::Path(path) => path.to_owned(),
                 };
 
-                let marked_played = match played {
+                let is_played = match played {
                     // Set the track as marked
                     Some(true) => {
                         if self.mark_played.get(&path).is_none() && !path.is_empty() {
                             self.mark_played.insert(path.to_owned(), ());
-                            true
-                        } else {
-                            false
                         }
+                        true
                     }
 
                     // Set the track as not marked
@@ -306,7 +304,7 @@ impl LibraryWorker {
                     self.mark_played_playlist_file
                 );
                 if let Some(mark_played_playlist_file) = &self.mark_played_playlist_file {
-                    if marked_played {
+                    if is_played {
                         info!(
                             "Mark track as played. path={path:?}; history_file={mark_played_playlist_file:?}"
                         );
@@ -336,7 +334,7 @@ impl LibraryWorker {
                     clear_images: false,
                 });
                 self.send_event
-                    .send(LibraryEvent::SetMarkPlayed(path, marked_played))
+                    .send(LibraryEvent::SetMarkPlayed(path, is_played))
                     .expect("Failed sending library event");
             }
         }

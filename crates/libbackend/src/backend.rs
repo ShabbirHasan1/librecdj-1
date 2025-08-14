@@ -27,10 +27,6 @@ use crate::{
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
 
-/// After how many secs of a track truly playing do we want to mark
-/// the track as played?
-const MARK_TRACK_PLAYED_AFTER_SECS: f64 = 60.0;
-
 pub type DeckIndex = usize;
 
 #[derive(Debug)]
@@ -249,7 +245,6 @@ impl Backend {
             // Update [`BeatPosition`]
             let deck = &self.state.decks[i];
             let bpm = deck.player_state.bpm().unwrap_or(0.0);
-            let sample_rate = deck.player_state.initial_sample_rate();
             let playhead_secs = deck.player_state.playhead_secs().unwrap_or(0.0);
             self.state.beat[i].bpm = bpm;
             let cue_pos_secs = deck.player_state.cue_position_secs().unwrap_or(0.0);
@@ -258,17 +253,6 @@ impl Backend {
                 first_beat_secs: cue_pos_secs,
                 bpm: bpm as f64,
             };
-
-            // Check if we can mark the track as played
-            if let Some(playtime_secs) = deck.player_state.playtime_secs()
-                && !deck.player_state.played
-                && playtime_secs >= MARK_TRACK_PLAYED_AFTER_SECS
-            {
-                self.library_command(LibraryCommand::MarkPlayed(
-                    MarkPlayedKind::Path(deck.path.to_owned()),
-                    Some(true),
-                ));
-            }
         }
 
         self.state.beat[4].bpm = self.calculate_main_bpm();
