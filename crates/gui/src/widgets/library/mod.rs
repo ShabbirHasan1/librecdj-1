@@ -163,8 +163,8 @@ impl egui::Widget for LibraryWidget<'_> {
 impl LibraryWidget<'_> {
     pub fn item(&mut self, ui: &mut Ui, library_item_index: i64) {
         let available_rect = ui.available_rect();
-        println!("available_rect={:?}", ui.available_rect());
-        println!("available_rect-with-max_x={available_rect:?}");
+        // println!("available_rect={:?}", ui.available_rect());
+        // println!("available_rect-with-max_x={available_rect:?}");
         fn add_col<R>(
             ui: &mut Ui,
             width: f32,
