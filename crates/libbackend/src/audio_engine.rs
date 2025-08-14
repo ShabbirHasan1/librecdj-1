@@ -9,7 +9,7 @@ use std::arch::x86_64::_MM_SET_FLUSH_ZERO_MODE;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{backend::BackendCommand, library::LibraryCommand};
+use crate::{backend::BackendCommand, keyboardbindings::Deck, library::LibraryCommand};
 
 const JOB_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 60);
 
@@ -264,6 +264,7 @@ impl AudioEngine {
             PlayerState::default(),
         ];
 
+        let mut send_command = None;
         for (i, deck) in self.decks.iter_mut().enumerate() {
             while let Some(event) = deck.event() {
                 debug!("Event {:?} on deck {}", event, i);
@@ -283,9 +284,20 @@ impl AudioEngine {
                         debug!("Fil");
                     }
                     PlayerEvent::ResamplerReady => todo!(),
+                    PlayerEvent::PlayedLongerThenSeconds(_) => {
+                        // Little hack as we can't call self.command here as
+                        // self.decks is already taken as mutable reference
+                        send_command = Some(AudioEngineCommand::Backend(
+                            BackendCommand::MarkDeckPlayed(Deck::from_usize(i), Some(true)),
+                        ));
+                    }
                 }
             }
             deck.state.clone_into(&mut states[i]);
+        }
+
+        if let Some(send_command) = send_command.take() {
+            self.command(send_command);
         }
 
         states

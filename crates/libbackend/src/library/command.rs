@@ -17,7 +17,9 @@ pub enum LibraryCommand {
         load: Option<(usize, bool)>,
     },
     Back,
-    Refresh,
+    Refresh {
+        clear_images: bool,
+    },
     Move {
         position: Position,
         load: Option<(usize, bool)>,

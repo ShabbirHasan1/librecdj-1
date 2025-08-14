@@ -7,4 +7,6 @@ pub enum PlayerEvent {
     /// Resampler is ready
     /// Indicates that the samples got received from the [`crate::Resampler`] worker thread.
     ResamplerReady,
+
+    PlayedLongerThenSeconds(f32),
 }

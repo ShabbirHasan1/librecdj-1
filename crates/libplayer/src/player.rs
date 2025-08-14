@@ -96,6 +96,11 @@ pub struct Player {
     after_effects: Queue<AfterEffect, 16>,
     events: Queue<PlayerEvent, 16>,
 
+    /// If this contains Some(seconds),
+    /// Player will send event [`PlayerEvent::PlayedLongerThenSeconds(seconds)`]
+    timer: Option<f32>,
+    timer_triggered: bool,
+
     command_queue: VecDeque<(usize, PlayerCommand)>,
 }
 
@@ -106,6 +111,10 @@ impl Default for Player {
 }
 
 const TEMP_BUFFER_SIZE: usize = 8192;
+
+/// After how many secs of a track truly playing do we want to mark
+/// the track as played?
+const MARK_TRACK_PLAYED_AFTER_SECS: f32 = 60.0;
 
 impl Player {
     pub fn new() -> Self {
@@ -138,6 +147,9 @@ impl Player {
             events: Queue::new(),
 
             command_queue: VecDeque::with_capacity(32),
+
+            timer: Some(MARK_TRACK_PLAYED_AFTER_SECS),
+            timer_triggered: false,
         }
     }
 
@@ -273,7 +285,7 @@ impl Player {
             self.ramping = Some(Ramping::Up);
 
             // Also add event for consumers of libplayer
-            self.events.push(PlayerEvent::FileLoaded).unwrap();
+            self.push_event(PlayerEvent::FileLoaded);
         }
 
         let sample_rate_in = match &self.sample_loader.samples {
@@ -469,6 +481,14 @@ impl Player {
         }
 
         self.state.playtime_samples += chunk_size as i64;
+        if let Some(timer_seconds) = self.timer
+            && self.timer_triggered == false
+            && let Some(playtime_secs) = self.state.playtime_secs()
+            && playtime_secs as f32 > timer_seconds
+        {
+            self.push_event(PlayerEvent::PlayedLongerThenSeconds(timer_seconds));
+            self.timer_triggered = true;
+        }
 
         // Apply any ramping
         if let Some(ramping) = self.ramping.take() {
@@ -526,6 +546,12 @@ impl Player {
             .resampler
             .set_tempo(tempo as f64, ramp)
             .expect("Failed applying tempo") as f32;
+    }
+
+    pub fn push_event(&mut self, event: PlayerEvent) {
+        if let Err(err) = self.events.push(event) {
+            error!("Failed pushing to self.events. err={err:?}");
+        }
     }
 
     pub fn event(&mut self) -> Option<PlayerEvent> {
@@ -637,6 +663,7 @@ impl Player {
             PlayerCommand::Load { path, play } => match self.sample_loader.load(path) {
                 Ok(()) => {
                     self.ramping = Some(Ramping::Down);
+                    self.timer_triggered = false;
                     self.add_after_effect(AfterEffect::SetPlayposition(0));
 
                     self.add_after_effect(AfterEffect::SetPlay(play.unwrap_or(false)));
