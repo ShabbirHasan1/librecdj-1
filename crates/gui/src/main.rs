@@ -39,6 +39,6 @@ fn start_backend() -> Result<(Backend, JackBackend), anyhow::Error> {
     let (to_audio_tx, from_gui_rx) = rtrb::RingBuffer::<AudioEngineCommand>::new(2048);
     let audio_engine = AudioEngine::new(to_gui_tx, from_gui_rx);
     let jack_backend = JackBackend::new(audio_engine)?;
-    let backend = Backend::new(from_audio_rx, to_audio_tx);
+    let backend = Backend::new(from_audio_rx, to_audio_tx)?;
     Ok((backend, jack_backend))
 }

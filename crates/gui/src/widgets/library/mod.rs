@@ -67,7 +67,7 @@ impl egui::Widget for LibraryWidget<'_> {
 
                     // Draw library path
                     ui.add_horizontal_full_space(Vec2::new(width, 40.0), |ui| {
-                        ui.label(self.library_state.path.to_string_lossy().to_string())
+                        ui.label(self.library_state.library_path.to_string_lossy().to_string())
                     });
                     let height = height - 40.0;
                     let count_fitting_items = (height / LIBRARY_MIN_ITEM_HEIGHT).floor() as usize;

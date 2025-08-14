@@ -34,15 +34,13 @@ pub struct Library {
 
 impl Library {
     #[allow(clippy::new_without_default)]
-    pub fn new() -> Self {
+    pub fn new(library_path: PathBuf, history_path: Option<PathBuf>) -> Self {
         let (action_tx, action_rx) = channel::bounded(2);
         let (state_tx, state_rx) = channel::bounded(2);
         let (send_event, recv_event) = channel::bounded(64);
 
         let ui_height = Arc::new(RwLock::new(AtomicUIHeight::new()));
-        let library_path =
-            PathBuf::from(env::var("LIBRARY").unwrap_or("/home/k/Musik/Techno/".to_string()));
-        let history_playlist_path = env::var("HISTORY").ok().map(|p| {
+        let history_playlist_path = history_path.map(|p| {
             let date = chrono::Local::now().format("%d-%m-%Y_%H-%M");
             let filename = format!("librecdj-history_{date}.m3u");
             let history_playlist_path = PathBuf::from(p).join(filename);

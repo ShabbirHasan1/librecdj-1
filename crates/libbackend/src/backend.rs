@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::{
     any::Any,
     collections::VecDeque,
+    env,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -15,6 +17,7 @@ use std::{
 use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
     command::Command,
+    error::BackendError,
     keyboardbindings::{
         Deck, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination, key_event::LCDJKeyEvent,
     },
@@ -78,7 +81,7 @@ impl Backend {
     pub fn new(
         mut from_audio_rx: Consumer<AudioEngineToGUIMessage>,
         mut to_audio_tx: Producer<AudioEngineCommand>,
-    ) -> Self {
+    ) -> Result<Self, BackendError> {
         let (to_audio_mpsc_tx, to_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
         let (from_audio_mpsc_tx, from_audio_mpsc_rx) = crossbeam::channel::bounded(2048);
 
@@ -130,7 +133,13 @@ impl Backend {
             KeyboardBindings::default()
         };
 
-        Self {
+        let library_path = env::var("LIBRARY")
+            .map(PathBuf::from)
+            .map_err(|_| BackendError::LibraryEnvironmentVariableNotSet)?;
+
+        let history_path = env::var("LIBRARY").ok().map(PathBuf::from);
+
+        Ok(Self {
             stop,
             to_audio_dispatcher_thread,
             from_audio_dispatcher_thread,
@@ -138,10 +147,10 @@ impl Backend {
             from_audio_mpsc_rx,
             from_audio_mpsc_tx,
             state: State::default(),
-            library: Library::new(),
+            library: Library::new(library_path, history_path),
             keyboard_bindings,
             event_queue: VecDeque::new(),
-        }
+        })
     }
 
     pub fn calculate_state(&mut self) {

@@ -31,7 +31,7 @@ pub(crate) struct LibraryWorker {
 
 impl LibraryWorker {
     pub fn new(
-        path: PathBuf,
+        library_path: PathBuf,
         mark_played_playlist_file: Option<PathBuf>,
         state_tx: Sender<LibraryState>,
         command_rx: Receiver<LibraryCommand>,
@@ -44,7 +44,7 @@ impl LibraryWorker {
             send_event,
             ui_height,
             state: LibraryState {
-                path,
+                library_path,
                 ..Default::default()
             },
             mark_played: HashMap::new(),
@@ -73,8 +73,9 @@ impl LibraryWorker {
                 };
                 match item {
                     LibraryItem::Dir(name) => {
-                        self.state.path = self.state.path.join(name);
-                        self.state.items = refresh_folder(&self.state.path, &self.mark_played);
+                        self.state.library_path = self.state.library_path.join(name);
+                        self.state.items =
+                            refresh_folder(&self.state.library_path, &self.mark_played);
                         self.state.selected = 0;
                         self.state.is_playlist = false;
 
@@ -83,11 +84,11 @@ impl LibraryWorker {
                     }
                     LibraryItem::File(LibraryItemFile { name, .. }) => {
                         if name.ends_with(".m3u") || name.ends_with(".m3u8") {
-                            let m3u_path = self.state.path.join(name);
+                            let m3u_path = self.state.library_path.join(name);
                             if let Ok((m3u_items, m3u_sections)) =
                                 refresh_m3u(&m3u_path, &self.mark_played)
                             {
-                                self.state.path = m3u_path;
+                                self.state.library_path = m3u_path;
                                 self.state.items = m3u_items;
                                 self.state.sections = m3u_sections;
                                 self.state.selected = 0;
@@ -104,16 +105,16 @@ impl LibraryWorker {
                 };
             }
             LibraryCommand::Back => {
-                if let Some(parent) = self.state.path.parent() {
+                if let Some(parent) = self.state.library_path.parent() {
                     let parent_name = self
                         .state
-                        .path
+                        .library_path
                         .file_name()
                         .unwrap()
                         .to_string_lossy()
                         .to_string();
-                    self.state.path = parent.to_path_buf();
-                    self.state.items = refresh_folder(&self.state.path, &self.mark_played);
+                    self.state.library_path = parent.to_path_buf();
+                    self.state.items = refresh_folder(&self.state.library_path, &self.mark_played);
                     self.state.selected = self
                         .state
                         .items
@@ -210,7 +211,7 @@ impl LibraryWorker {
                 };
                 self.state.items.insert(insert_pos, item);
                 self.state.sections = refresh_sections(&self.state.items);
-                write_m3u(&self.state.path, &self.state.items).expect("Failed writing m3u");
+                write_m3u(&self.state.library_path, &self.state.items).expect("Failed writing m3u");
             }
             LibraryCommand::RemoveItem => {
                 if !self.state.is_playlist {
@@ -219,14 +220,17 @@ impl LibraryWorker {
                 self.state.items.remove(self.state.selected);
                 debug!("{:?}", self.state.items);
                 self.state.sections = refresh_sections(&self.state.items);
-                write_m3u(&self.state.path, &self.state.items).expect("Failed writing m3u");
+                write_m3u(&self.state.library_path, &self.state.items).expect("Failed writing m3u");
                 self.send_event.send(LibraryEvent::ClearImages).unwrap();
             }
             LibraryCommand::Refresh => {
                 (self.state.items, self.state.sections) = if self.state.is_playlist {
-                    refresh_m3u(&self.state.path, &self.mark_played).unwrap()
+                    refresh_m3u(&self.state.library_path, &self.mark_played).unwrap()
                 } else {
-                    (refresh_folder(&self.state.path, &self.mark_played), vec![])
+                    (
+                        refresh_folder(&self.state.library_path, &self.mark_played),
+                        vec![],
+                    )
                 };
                 self.send_event.send(LibraryEvent::ClearImages).unwrap();
             }

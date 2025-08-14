@@ -6,7 +6,7 @@ pub type M3USections = Vec<usize>;
 
 #[derive(Default, Debug, Clone)]
 pub struct LibraryState {
-    pub path: PathBuf,
+    pub library_path: PathBuf,
     pub selected: usize,
     pub items: Vec<LibraryItem>,
     pub sections: M3USections,
