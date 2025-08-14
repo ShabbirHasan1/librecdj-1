@@ -38,7 +38,8 @@ impl egui::Widget for LibraryWidget<'_> {
     fn ui(mut self, ui: &mut Ui) -> egui::Response {
         let available_size = ui.available_size();
         let width_cover = available_size.x / 6.;
-        let width_library_list = available_size.x - WIDTH_INDICATOR - width_cover;
+        let width_library_list =
+            available_size.x - WIDTH_INDICATOR - width_cover - LIBRARY_PADDING_LEFT;
         // println!("1 available_size={available_size}");
         // println!("WIDTH_INDICATOR={WIDTH_INDICATOR}");
         // println!("width_cover={width_cover}");
@@ -54,97 +55,116 @@ impl egui::Widget for LibraryWidget<'_> {
                     stroke: Stroke::new(1.5, Color32::BLACK),
                 });
             });
-            ui.container(width_library_list, None, |ui| {
-                ui.vertical(|ui| {
-                    let height = available_size.y;
-                    let width = width_library_list;
+            ui.vertical(|ui| {
+                ui.painter().rect_filled(
+                    ui.available_rect(),
+                    CornerRadius::default(),
+                    COLOR_LIBRARY_BACKGROUND,
+                );
 
-                    ui.painter().rect_filled(
-                        ui.available_rect(),
-                        CornerRadius::default(),
-                        COLOR_LIBRARY_BACKGROUND,
-                    );
+                // Draw library path
+                ui.add_horizontal_full_space(Vec2::new(width_library_list, 40.0), |ui| {
+                    ui.label(
+                        self.library_state
+                            .library_path
+                            .to_string_lossy()
+                            .to_string(),
+                    )
+                });
+                let mut track_list_item_height = 0.0;
+                ui.horizontal(|ui| {
+                    // DRAW TRACK LIST
+                    ui.container(width_library_list, None, |ui| {
+                        ui.vertical(|ui| {
+                            let height = available_size.y;
 
-                    // Draw library path
-                    ui.add_horizontal_full_space(Vec2::new(width, 40.0), |ui| {
-                        ui.label(self.library_state.library_path.to_string_lossy().to_string())
-                    });
-                    let height = height - 40.0;
-                    let count_fitting_items = (height / LIBRARY_MIN_ITEM_HEIGHT).floor() as usize;
-                    SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS.store(
-                        TryInto::<u16>::try_into(count_fitting_items).expect("U16 to small") + 1,
-                        Ordering::Relaxed,
-                    );
+                            let height = height - 40.0;
+                            let count_fitting_items =
+                                (height / LIBRARY_MIN_ITEM_HEIGHT).floor() as usize;
+                            SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS.store(
+                                TryInto::<u16>::try_into(count_fitting_items)
+                                    .expect("U16 to small")
+                                    + 1,
+                                Ordering::Relaxed,
+                            );
 
-                    let virtual_list_range = {
-                        let half_fitting_items = count_fitting_items / 2;
-                        let selected = self.library_state.selected as i64;
-                        let start = selected - half_fitting_items as i64;
-                        let end = selected - 1 + half_fitting_items as i64;
-                        (start, end)
-                    };
-                    let real_item_height = height / (count_fitting_items as f32);
+                            let virtual_list_range = {
+                                let half_fitting_items = count_fitting_items / 2;
+                                let selected = self.library_state.selected as i64;
+                                let start = selected - half_fitting_items as i64;
+                                let end = selected - 1 + half_fitting_items as i64;
+                                (start, end)
+                            };
+                            track_list_item_height = height / (count_fitting_items as f32);
 
-                    for library_item_index in virtual_list_range.0..=virtual_list_range.1 {
-                        ui.add_horizontal_full_space(Vec2::new(width, real_item_height), |ui| {
-                            self.item(ui, width_library_list, library_item_index);
+                            for library_item_index in virtual_list_range.0..=virtual_list_range.1 {
+                                ui.container(width_library_list, track_list_item_height, |ui| {
+                                    ui.horizontal(|ui| {
+                                        self.item(ui, library_item_index);
+                                    });
+                                });
+                            }
+
+                            // ui.allocate_ui_at_rect(Vec2::new(cover_width, cover_height), |ui| {
+                            // });
                         });
-                    }
+                    });
+                    ui.add_space(LIBRARY_PADDING_LEFT);
+                    ui.vertical_centered(|ui| {
+                        ui.style_no_spacing();
+                        // Offset cover image by exactly one library item to be centered with the
+                        // selector
+                        ui.add_space(track_list_item_height);
 
-                    // ui.allocate_ui_at_rect(Vec2::new(cover_width, cover_height), |ui| {
-                    // });
+                        ui.horizontal_centered(|ui| {
+                            // ui.fill(None, None, Color32::RED);
+                            // Draw cover image
+                            let cover_height = width_cover;
+                            // println!("available_size={:?}", ui.available_size());
+                            // println!("cursor={:?}", ui.cursor());
+
+                            if let Some((
+                                _,
+                                LibraryItem::File(LibraryItemFile {
+                                    path,
+                                    picture: Some(picture),
+                                    ..
+                                }),
+                            )) = self.library_state.selected()
+                            {
+                                // println!("available_size={available_size:?}");
+                                // ui.add_space(width_cover);
+                                let file_extension = match picture.mime_type {
+                                    Some(ref file_extension) => {
+                                        file_extension.as_str().replace("image/", "").to_lowercase()
+                                    }
+                                    None => "jpeg".to_string(),
+                                };
+                                let path = format!("bytes://{path}.{file_extension}");
+                                ui.add(
+                                    Image::new(
+                                        Image::from_bytes(path, picture.data.clone())
+                                            .source(ui.ctx()),
+                                    )
+                                    .bg_fill(Color32::WHITE)
+                                    .show_loading_spinner(false)
+                                    .fit_to_exact_size(vec2(width_cover, cover_height)),
+                                );
+                            }
+                        });
+                    })
                 });
             });
-            ui.container(width_cover, None, |ui| {
-                // Draw cover image
-                let cover_height = width_cover;
-                let cover_size = vec2(width_cover, cover_height);
-                // println!("available_size={:?}", ui.available_size());
-                // println!("cursor={:?}", ui.cursor());
-
-                if let Some((
-                    _,
-                    LibraryItem::File(LibraryItemFile {
-                        name,
-                        path,
-                        metadata: Some(metadata),
-                        played,
-                        picture: Some(picture),
-                    }),
-                )) = self.library_state.selected()
-                {
-                    // println!("available_size={available_size:?}");
-                    // ui.add_space(width_cover);
-                    let file_extension = match picture.mime_type {
-                        Some(ref file_extension) => {
-                            file_extension.as_str().replace("image/", "").to_lowercase()
-                        }
-                        None => "jpeg".to_string(),
-                    };
-                    let path = format!("bytes://{path}.{file_extension}");
-                    ui.add(
-                        Image::new(Image::from_bytes(path, picture.data.clone()).source(ui.ctx()))
-                            .bg_fill(Color32::WHITE)
-                            .show_loading_spinner(false)
-                            .fit_to_exact_size(vec2(width_cover, cover_height)),
-                    );
-                }
-            })
         })
         .response
     }
 }
 
 impl LibraryWidget<'_> {
-    pub fn item(
-        &mut self,
-        ui: &mut Ui,
-        max_width: impl Into<Option<f32>>,
-        library_item_index: i64,
-    ) {
-        let max_width: Option<f32> = max_width.into();
-        let max_width: f32 = max_width.unwrap_or_else(|| ui.available_width());
-        let available_rect = ui.available_rect().with_max_x(max_width);
+    pub fn item(&mut self, ui: &mut Ui, library_item_index: i64) {
+        let available_rect = ui.available_rect();
+        println!("available_rect={:?}", ui.available_rect());
+        println!("available_rect-with-max_x={available_rect:?}");
         fn add_col<R>(
             ui: &mut Ui,
             width: f32,
@@ -152,8 +172,6 @@ impl LibraryWidget<'_> {
             add_contents: impl FnOnce(&mut Ui) -> R,
         ) -> InnerResponse<R> {
             ui.container(width, height, |ui| {
-                ui.set_min_width(width);
-                ui.set_max_width(width);
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
                 add_contents(ui)
             })
@@ -201,8 +219,9 @@ impl LibraryWidget<'_> {
                     ui.label(rich_text)
                 };
                 ui.add_space(LIBRARY_PADDING_LEFT);
-                let available_width =
-                    max_width - 2. * LIBRARY_PADDING_LEFT - 5. * LIBRARY_COLUMN_SPACING;
+                let available_width = available_rect.width()
+                    - 2. * LIBRARY_PADDING_LEFT
+                    - 5. * LIBRARY_COLUMN_SPACING;
                 add_col(ui, 0.05 * available_width, available_rect.height(), |ui| {
                     ui_label_strikedthrough_if_played(ui, &format!("{:.2}", bpm.unwrap_or(0.0)))
                 });
@@ -223,7 +242,7 @@ impl LibraryWidget<'_> {
                     ui_label_strikedthrough_if_played(ui, mood)
                 });
                 ui.add_space(LIBRARY_COLUMN_SPACING);
-                add_col(ui, 0.3 * available_width, available_rect.height(), |ui| {
+                add_col(ui, 0.375 * available_width, available_rect.height(), |ui| {
                     ui_label_strikedthrough_if_played(ui, comment)
                 });
             };

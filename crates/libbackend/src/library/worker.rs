@@ -51,6 +51,7 @@ impl LibraryWorker {
             mark_played_playlist_file,
         }
     }
+
     pub fn spawn(self) {
         std::thread::spawn(move || self.run());
     }
