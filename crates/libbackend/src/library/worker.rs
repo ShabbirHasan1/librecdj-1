@@ -65,7 +65,7 @@ impl LibraryWorker {
     }
 
     pub fn command(&mut self, command: LibraryCommand) {
-        println!("library_command={command:?}");
+        debug!("library_command={command:?}");
         match command {
             LibraryCommand::Select { load } => {
                 let item = match self.state.items.get(self.state.selected) {
@@ -224,7 +224,7 @@ impl LibraryWorker {
                 write_m3u(&self.state.library_path, &self.state.items).expect("Failed writing m3u");
                 self.send_event.send(LibraryEvent::ClearImages).unwrap();
             }
-            LibraryCommand::Refresh => {
+            LibraryCommand::Refresh { clear_images } => {
                 (self.state.items, self.state.sections) = if self.state.is_playlist {
                     refresh_m3u(&self.state.library_path, &self.mark_played).unwrap()
                 } else {
@@ -233,13 +233,15 @@ impl LibraryWorker {
                         vec![],
                     )
                 };
-                self.send_event.send(LibraryEvent::ClearImages).unwrap();
+                if clear_images {
+                    self.send_event.send(LibraryEvent::ClearImages).unwrap();
+                }
             }
             LibraryCommand::WriteMetadata { path, metadata } => {
                 if let Err(err) = write_metadata(&path, &metadata) {
                     error!("Failed writing metadata to path={}. err={err:?}", path);
                 }
-                self.command(LibraryCommand::Refresh);
+                self.command(LibraryCommand::Refresh { clear_images: true });
 
                 // We updated metadata, so clear images
                 self.send_event.send(LibraryEvent::ClearImages).unwrap();
@@ -267,16 +269,18 @@ impl LibraryWorker {
                     MarkPlayedKind::Path(path) => path.to_owned(),
                 };
 
-                let played = match played {
-                    // Force set the track as marked
+                let marked_played = match played {
+                    // Set the track as marked
                     Some(true) => {
                         if self.mark_played.get(&path).is_none() && !path.is_empty() {
                             self.mark_played.insert(path.to_owned(), ());
+                            true
+                        } else {
+                            false
                         }
-                        true
                     }
 
-                    // Force set the track as not marked
+                    // Set the track as not marked
                     Some(false) => {
                         if self.mark_played.get(&path).is_some() {
                             self.mark_played.remove(&path);
@@ -302,7 +306,7 @@ impl LibraryWorker {
                     self.mark_played_playlist_file
                 );
                 if let Some(mark_played_playlist_file) = &self.mark_played_playlist_file {
-                    if played {
+                    if marked_played {
                         info!(
                             "Mark track as played. path={path:?}; history_file={mark_played_playlist_file:?}"
                         );
@@ -328,9 +332,11 @@ impl LibraryWorker {
                     }
                 }
 
-                self.command(LibraryCommand::Refresh);
+                self.command(LibraryCommand::Refresh {
+                    clear_images: false,
+                });
                 self.send_event
-                    .send(LibraryEvent::SetMarkPlayed(path, played))
+                    .send(LibraryEvent::SetMarkPlayed(path, marked_played))
                     .expect("Failed sending library event");
             }
         }

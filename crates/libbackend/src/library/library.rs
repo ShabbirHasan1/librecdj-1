@@ -63,7 +63,7 @@ impl Library {
         .spawn();
 
         action_tx
-            .send(LibraryCommand::Refresh)
+            .send(LibraryCommand::Refresh { clear_images: true })
             .expect("Failed sending refresh");
 
         Self {
