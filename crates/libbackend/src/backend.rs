@@ -137,7 +137,7 @@ impl Backend {
             .map(PathBuf::from)
             .map_err(|_| BackendError::LibraryEnvironmentVariableNotSet)?;
 
-        let history_path = env::var("LIBRARY").ok().map(PathBuf::from);
+        let history_path = env::var("HISTORY").ok().map(PathBuf::from);
 
         Ok(Self {
             stop,
