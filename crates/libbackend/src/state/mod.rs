@@ -2,7 +2,7 @@ pub mod popups;
 pub mod virtual_list;
 
 use libmetadata::Metadata;
-use libplayer::{BeatPosition, LoopKind, PlayerState};
+use libplayer::{BeatPosition, LoopKind, PlayerState, Time};
 use libwaveform::Waveform;
 pub use popups::*;
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,9 @@ use crate::library::LibraryState;
 #[derive(PartialEq, Default, Debug, Copy, Clone, Deserialize, Serialize)]
 pub enum WaveformMode {
     #[default]
-    Zoom,
+    Zoom {
+        span: Time,
+    },
     Overview,
 }
 

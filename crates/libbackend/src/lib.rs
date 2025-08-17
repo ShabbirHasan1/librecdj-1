@@ -12,3 +12,4 @@ pub mod midimapping;
 pub mod state;
 
 pub use libplayer;
+pub use libwaveform;
