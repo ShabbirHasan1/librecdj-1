@@ -22,10 +22,10 @@
         "x":   Action(All     (Tempo(Relative(-0.0001)))),
         "c":   Action(All     (Tempo(Relative(+0.0001)))),
         "v":   Action(All     (Tempo(Relative(+0.001)))),
-        "C-z": Action(Selected(Tempo(Relative(-0.001)))),
-        "C-x": Action(Selected(Tempo(Relative(-0.0001)))),
-        "C-c": Action(Selected(Tempo(Relative(+0.0001)))),
-        "C-v": Action(Selected(Tempo(Relative(+0.001)))),
+        "Z": Action(Selected(Tempo(Relative(-0.001)))),
+        "X": Action(Selected(Tempo(Relative(-0.0001)))),
+        "C": Action(Selected(Tempo(Relative(+0.0001)))),
+        "C": Action(Selected(Tempo(Relative(+0.001)))),
 
         // Set Beat loop
         "i": Action(Selected(BeatLoop( +1))),

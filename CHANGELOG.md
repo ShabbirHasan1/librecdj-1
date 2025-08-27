@@ -8,8 +8,9 @@
 
 ### libbackend
 - library: Fix marking path="" as played if no track is playing for a 1 minute
-- keyboardbindings: Make toggle fullscreen mappable and add to default keyboard mappings
 - library: refactor initialization of library & history paths, improve user facing error message
+- keybindings: Make toggle fullscreen mappable and add to default keyboard mappings
+- keybindings: Fix changing tempo only of selected deck
 
 ## v0.5.3 -- 10.08.2025
 
