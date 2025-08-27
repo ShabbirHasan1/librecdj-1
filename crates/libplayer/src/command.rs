@@ -83,6 +83,14 @@ impl Time {
             }
         }
     }
+
+    pub fn to_seconds(&self, sample_rate: usize, bpm: Option<f32>) -> f32 {
+        match self {
+            Time::Beat(beats) => 60. / bpm.unwrap_or(123.) * beats,
+            Time::Sample(samples) => *samples as f32 * sample_rate as f32,
+            Time::Seconds(seconds) => *seconds,
+        }
+    }
 }
 
 /// Generic container to specificy an absolute or relative Position.

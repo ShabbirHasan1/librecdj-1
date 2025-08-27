@@ -8,50 +8,52 @@ pub struct Waveform {
     pub bands: Arc<Vec<[f32; 3]>>,
 }
 
-struct BlockConfig {
-    length_seconds: f32,
+#[derive(Debug, Clone)]
+pub struct BlockConfig {
+    pub length_seconds: f32,
 }
 
 impl BlockConfig {
-    fn length_samples(&self, sample_rate: usize) -> usize {
+    pub fn length_samples(&self, sample_rate: usize) -> usize {
         (self.length_seconds * sample_rate as f32) as usize
     }
 }
 
 impl Waveform {
-    fn count_samples(&self) -> usize {
+    pub fn count_samples(&self) -> usize {
         self.bands.len()
     }
 
-    fn block_count(&self, config: &BlockConfig) -> usize {
+    pub fn block_count(&self, config: &BlockConfig) -> usize {
         self.count_samples() / config.length_samples(self.sample_rate)
     }
 
-    fn block_index_range(&self, config: &BlockConfig, block_index: usize) -> Range<usize> {
+    pub fn block_index_range(&self, config: &BlockConfig, block_index: usize) -> Range<usize> {
         let block_length_samples = config.length_samples(self.sample_rate);
         let start_pos = block_index * block_length_samples;
         let end_pos = ((block_index + 1) * block_length_samples).min(self.count_samples());
         start_pos..end_pos
     }
 
-    fn block_bands_average(&self, config: &BlockConfig, block_index: usize) -> [f32; 3] {
+    pub fn block_bands_average(&self, config: &BlockConfig, block_index: usize) -> [f32; 3] {
         let mut low_sum = 0.;
         let mut mid_sum = 0.;
         let mut high_sum = 0.;
 
-        for i in self.block_index_range(config, block_index) {
+        let block_index_range = self.block_index_range(config, block_index);
+        let block_count = block_index_range.clone().count() as f32;
+        for i in block_index_range {
             low_sum += self.bands[i][0];
             mid_sum += self.bands[i][1];
             high_sum += self.bands[i][2];
         }
-        let block_count = self.block_count(config) as f32;
         low_sum /= block_count;
         mid_sum /= block_count;
         high_sum /= block_count;
         [low_sum, mid_sum, high_sum]
     }
 
-    fn block_bands_max(&self, config: &BlockConfig, block_index: usize) -> [f32; 3] {
+    pub fn block_bands_max(&self, config: &BlockConfig, block_index: usize) -> [f32; 3] {
         let mut low_sum: f32 = 0.;
         let mut mid_sum: f32 = 0.;
         let mut high_sum: f32 = 0.;

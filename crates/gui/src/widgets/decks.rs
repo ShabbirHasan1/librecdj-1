@@ -19,6 +19,7 @@ use crate::{
     },
     egui_extension::LibreCDJUI,
     gradient::{ColorGradientOptions, Gradient},
+    widgets::waveform::WaveformWidget,
 };
 
 pub struct DeckWidget<'a> {
@@ -154,11 +155,17 @@ impl<'a> DeckWidget<'a> {
             ui.add_space(WIDTH_INDICATOR);
 
             const WAVEFORM_MARGIN_TOP_BOTTOM: i8 = 10;
-            Frame::new()
-                .inner_margin(Margin::symmetric(0, WAVEFORM_MARGIN_TOP_BOTTOM))
-                .show(ui, |ui| {
-                    self.render_waveform(ui, deck_index);
-                });
+            ui.container(None, None, |ui| {
+                let deck = &self.decks[deck_index];
+                if let Some(waveform) = &deck.waveform {
+                    ui.add(WaveformWidget::new(
+                        waveform,
+                        &WaveformMode::Zoom,
+                        deck.player_state.playhead_secs().unwrap_or(0.) as f32,
+                        deck.player_state.bpm(),
+                    )); // self.render_waveform(ui, deck_index);
+                }
+            });
         });
     }
 
@@ -229,7 +236,6 @@ impl<'a> DeckWidget<'a> {
                 WaveformMode::Overview => {
                     let len_one_bar_in_samples: usize = waveform_len / count_bars;
 
-                    
                     vec![0.0; count_bars]
                         .iter()
                         .enumerate()

@@ -12,9 +12,7 @@ use crate::library::LibraryState;
 #[derive(PartialEq, Default, Debug, Copy, Clone, Deserialize, Serialize)]
 pub enum WaveformMode {
     #[default]
-    Zoom {
-        span: Time,
-    },
+    Zoom,
     Overview,
 }
 
