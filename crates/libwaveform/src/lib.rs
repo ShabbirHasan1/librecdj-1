@@ -28,42 +28,36 @@ impl Waveform {
         self.count_samples() / config.length_samples(self.sample_rate)
     }
 
-    pub fn block_index_range(&self, config: &BlockConfig, block_index: usize) -> Range<usize> {
+    pub fn block_index_range(&self, config: &BlockConfig, block_index: usize) -> Range<i32> {
         let block_length_samples = config.length_samples(self.sample_rate);
-        let start_pos = block_index * block_length_samples;
-        let end_pos = ((block_index + 1) * block_length_samples).min(self.count_samples());
-        start_pos..end_pos
+        let start_pos_samples = (block_index * block_length_samples) as i32;
+        let end_pos_samples =
+            ((block_index + 1) * block_length_samples).min(self.count_samples()) as i32;
+        start_pos_samples..end_pos_samples
     }
 
-    pub fn block_bands_average(&self, config: &BlockConfig, block_index: usize) -> [f32; 3] {
+    pub fn block_bands_rms(&self, config: &BlockConfig, block_index: usize) -> [f32; 3] {
         let mut low_sum = 0.;
         let mut mid_sum = 0.;
         let mut high_sum = 0.;
 
         let block_index_range = self.block_index_range(config, block_index);
         let block_count = block_index_range.clone().count() as f32;
+
         for i in block_index_range {
-            low_sum += self.bands[i][0];
-            mid_sum += self.bands[i][1];
-            high_sum += self.bands[i][2];
-        }
-        low_sum /= block_count;
-        mid_sum /= block_count;
-        high_sum /= block_count;
-        [low_sum, mid_sum, high_sum]
-    }
+            if i < 0 {
+                continue;
+            } else {
+                let i = i as usize;
+                low_sum += self.bands[i][0].powf(2.0);
 
-    pub fn block_bands_max(&self, config: &BlockConfig, block_index: usize) -> [f32; 3] {
-        let mut low_sum: f32 = 0.;
-        let mut mid_sum: f32 = 0.;
-        let mut high_sum: f32 = 0.;
-
-        for i in self.block_index_range(config, block_index) {
-            let [l, m, h] = &self.bands[i];
-            low_sum = low_sum.max(*l);
-            mid_sum = mid_sum.max(*m);
-            high_sum = high_sum.max(*h);
+                mid_sum += self.bands[i][1].powf(2.0);
+                high_sum += self.bands[i][2].powf(2.0);
+            }
         }
+        low_sum = (low_sum / block_count).sqrt().log(10.0) * 20.;
+        mid_sum = (mid_sum / block_count).sqrt().log(10.0) * 20.;
+        high_sum = (high_sum / block_count).sqrt().log(10.0) * 20.;
         [low_sum, mid_sum, high_sum]
     }
 }
@@ -90,7 +84,9 @@ pub fn calculate_waveform(
     let mut max_sum_window_mi: f32 = -70.0;
     let mut max_sum_window_hi: f32 = -70.0;
 
-    let mut window_sums = Vec::with_capacity(len_samples / window_size);
+    let window_size = 1;
+
+    let mut window_sums = Vec::with_capacity(len_samples);
     // Iterate over all stereo samples
 
     for i in 0..stereo_audio_samples[0].len() {
@@ -101,52 +97,54 @@ pub fn calculate_waveform(
         // Split mono signal into the low/mid/high bands with the crossover
         let [mono_lo, mono_mi, mono_hi] = crossover.run(mono_sample);
 
-        // Calculate the square value of each band. Square = to the power of 2
-        let (mono_lo_sqr, mono_mi_sqr, mono_hi_sqr) =
-            (mono_lo.powf(2.0), mono_mi.powf(2.0), mono_hi.powf(2.0));
+        window_sums.push([mono_lo, mono_mi, mono_hi]);
 
-        // Add each band to the sum for this window
-        sum_window_lo += mono_lo_sqr;
-        sum_window_mi += mono_mi_sqr;
-        sum_window_hi += mono_hi_sqr;
+        // // Calculate the square value of each band. Square = to the power of 2
+        // let (mono_lo_sqr, mono_mi_sqr, mono_hi_sqr) =
+        //     (mono_lo.powf(2.0), mono_mi.powf(2.0), mono_hi.powf(2.0));
 
-        c_sum_window += 1;
-        // Check if we reached the maximum samples we want to average per window
-        if c_sum_window == window_size {
-            // Calculate the average of each band
-            let sum_window_lo_average = sum_window_lo / window_size as f32;
-            let sum_window_mi_average = sum_window_mi / window_size as f32;
-            let sum_window_hi_average = sum_window_hi / window_size as f32;
+        // // Add each band to the sum for this window
+        // sum_window_lo += mono_lo_sqr;
+        // sum_window_mi += mono_mi_sqr;
+        // sum_window_hi += mono_hi_sqr;
 
-            // Now take the square root for each band. Now we have a proper RMS value
-            // for each band.
-            let sum_window_lo_average_sqrt = sum_window_lo_average.sqrt();
-            let sum_window_mi_average_sqrt = sum_window_mi_average.sqrt();
-            let sum_window_hi_average_sqrt = sum_window_hi_average.sqrt();
+        // c_sum_window += 1;
+        // // Check if we reached the maximum samples we want to average per window
+        // if c_sum_window == window_size {
+        //     // Calculate the average of each band
+        //     let sum_window_lo_average = sum_window_lo / window_size as f32;
+        //     let sum_window_mi_average = sum_window_mi / window_size as f32;
+        //     let sum_window_hi_average = sum_window_hi / window_size as f32;
 
-            // Next we turn the RMS value for each band into dB
-            let sum_window_lo_average_db = sum_window_lo_average_sqrt.log(10.0) * 20.0;
-            let sum_window_mi_average_db = sum_window_mi_average_sqrt.log(10.0) * 20.0;
-            let sum_window_hi_average_db = sum_window_hi_average_sqrt.log(10.0) * 20.0;
+        //     // Now take the square root for each band. Now we have a proper RMS value
+        //     // for each band.
+        //     let sum_window_lo_average_sqrt = sum_window_lo_average.sqrt();
+        //     let sum_window_mi_average_sqrt = sum_window_mi_average.sqrt();
+        //     let sum_window_hi_average_sqrt = sum_window_hi_average.sqrt();
 
-            // Check if we found a new max sum
-            max_sum_window_lo = max_sum_window_lo.max(sum_window_lo_average_db);
-            max_sum_window_mi = max_sum_window_mi.max(sum_window_mi_average_db);
-            max_sum_window_hi = max_sum_window_hi.max(sum_window_hi_average_db);
+        //     // Next we turn the RMS value for each band into dB
+        //     let sum_window_lo_average_db = sum_window_lo_average_sqrt.log(10.0) * 20.0;
+        //     let sum_window_mi_average_db = sum_window_mi_average_sqrt.log(10.0) * 20.0;
+        //     let sum_window_hi_average_db = sum_window_hi_average_sqrt.log(10.0) * 20.0;
 
-            // Add the sums to our window_sums vector
-            window_sums.push([
-                sum_window_lo_average_db,
-                sum_window_mi_average_db,
-                sum_window_hi_average_db,
-            ]);
+        //     // Check if we found a new max sum
+        //     max_sum_window_lo = max_sum_window_lo.max(sum_window_lo_average_db);
+        //     max_sum_window_mi = max_sum_window_mi.max(sum_window_mi_average_db);
+        //     max_sum_window_hi = max_sum_window_hi.max(sum_window_hi_average_db);
 
-            // Reset our state variables
-            c_sum_window = 0;
-            sum_window_lo = 0.0;
-            sum_window_mi = 0.0;
-            sum_window_hi = 0.0;
-        }
+        //     // Add the sums to our window_sums vector
+        //     window_sums.push([
+        //         sum_window_lo_average_db,
+        //         sum_window_mi_average_db,
+        //         sum_window_hi_average_db,
+        //     ]);
+
+        //     // Reset our state variables
+        //     c_sum_window = 0;
+        //     sum_window_lo = 0.0;
+        //     sum_window_mi = 0.0;
+        //     sum_window_hi = 0.0;
+        // }
     }
 
     // // We want to gain stage all bands
@@ -156,13 +154,13 @@ pub fn calculate_waveform(
     // } else {
     //     0.0
     // };
-    let gain_hi = if max_sum_window_hi > -140.0 { 8.0 } else { 0.0 };
-    let gain_mi = if max_sum_window_mi > -140.0 { 3.0 } else { 0.0 };
-    window_sums.iter_mut().for_each(|[lo, mi, hi]| {
-        // *lo += gain_lo;
-        // *mi += gain_mi;
-        *hi += gain_hi;
-    });
+    // let gain_hi = if max_sum_window_hi > -140.0 { 8.0 } else { 0.0 };
+    // let gain_mi = if max_sum_window_mi > -140.0 { 3.0 } else { 0.0 };
+    // window_sums.iter_mut().for_each(|[lo, mi, hi]| {
+    //     // *lo += gain_lo;
+    //     // *mi += gain_mi;
+    //     *hi += gain_hi;
+    // });
 
     Waveform {
         sample_rate,

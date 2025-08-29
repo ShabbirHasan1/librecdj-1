@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Shape, Widget};
+use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Shape, Stroke, Widget, pos2};
 use libbackend::{
     libplayer::Time,
     libwaveform::{BlockConfig, Waveform},
@@ -9,6 +9,7 @@ use libbackend::{
 
 use crate::{
     colors::{COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH, COLOR_WAVEFORM_LOW, COLOR_WAVEFORM_MID},
+    egui_extension::LibreCDJUI,
     gradient::{ColorGradientOptions, Gradient},
 };
 
@@ -25,13 +26,13 @@ impl<'a> WaveformWidget<'a> {
         waveform: &'a Waveform,
         mode: &'a WaveformMode,
         playhead_seconds: f32,
-        bpm: Option<f32>,
+        initial_bpm: Option<f32>,
     ) -> Self {
         Self {
             waveform,
             mode,
             playhead_seconds,
-            bpm,
+            bpm: initial_bpm,
         }
     }
 }
@@ -43,7 +44,7 @@ impl<'a> Widget for WaveformWidget<'a> {
 
         let cursor_min_y = ui.cursor().min.y;
 
-        let blocks_per_beat = 20.;
+        let blocks_per_beat = 30.;
 
         let block_config = BlockConfig {
             length_seconds: (self.bpm.unwrap_or(123.) / 60.) / blocks_per_beat,
@@ -52,16 +53,18 @@ impl<'a> Widget for WaveformWidget<'a> {
         // Zoom
         let playhead_margin_left = Time::Beat(4.0);
         let playhead_span = Time::Beat(16.0);
-        let playhead_margin_right = Time::Beat(4.0);
+        let playhead_margin_right = playhead_margin_left.clone();
 
         // TODO: This somehow depends on the margins/spans
-        let beats_in_view = available_size.x
-            / (playhead_margin_left.to_beats(self.waveform.sample_rate, self.bpm)
-                + playhead_span.to_beats(self.waveform.sample_rate, self.bpm)
-                + playhead_margin_right.to_beats(self.waveform.sample_rate, self.bpm));
+        let beats_in_view = playhead_margin_left.to_beats(self.waveform.sample_rate, self.bpm)
+            + playhead_span.to_beats(self.waveform.sample_rate, self.bpm)
+            + playhead_margin_right.to_beats(self.waveform.sample_rate, self.bpm);
         let block_height = available_size.y / 3.;
-        let blocks_in_view = ui.available_size().x / (beats_in_view * blocks_per_beat);
-        let block_width = ui.available_size().x / blocks_in_view;
+
+        let blocks_in_view = beats_in_view * blocks_per_beat;
+        println!("blocks_in_view={}", blocks_in_view);
+        let block_width = available_size.x / blocks_in_view;
+        println!("block_width={}", block_width);
 
         let mut shapes: Vec<Shape> = Vec::with_capacity(blocks_in_view as usize + 1);
 
@@ -71,7 +74,16 @@ impl<'a> Widget for WaveformWidget<'a> {
 
         // The first block on the screen
         let start_block_index = start_seconds / block_config.length_seconds;
+        println!(
+            "start_block_index={start_block_index} block_config.length_seconds={}",
+            block_config.length_seconds
+        );
+
         let offset_blocks = start_block_index.fract();
+        println!(
+            "offset_blocks={} start_block_index={}",
+            offset_blocks, start_block_index
+        );
 
         println!("ui.cursor={:#?}", ui.cursor());
         let mut cursor_x = ui.cursor().min.x;
@@ -94,14 +106,23 @@ impl<'a> Widget for WaveformWidget<'a> {
             steps: 128,
         });
 
-        for _i in 0..blocks_in_view as usize {
+        // Draw Waveform blocks
+        for i in 0..blocks_in_view as usize {
             enum Band {
                 Low,
                 Mid,
                 High,
             }
+            let max_x = if i == 0 {
+                cursor_x + (1. - start_block_index.fract()) * block_width
+            } else if i == blocks_in_view as usize - 1 {
+                (cursor_x + block_width).min(available_size.x)
+            } else {
+                cursor_x + block_width
+            };
+
             let create_shape = |cursor_x: &f32, band: Band, loudness_db: f32| {
-                let min = Pos2::new(
+                let min = pos2(
                     *cursor_x,
                     cursor_min_y
                         + match band {
@@ -110,8 +131,8 @@ impl<'a> Widget for WaveformWidget<'a> {
                             Band::High => 0.0,
                         },
                 );
-                let max = Pos2::new(
-                    *cursor_x + block_width,
+                let max = pos2(
+                    max_x,
                     cursor_min_y
                         + match band {
                             Band::Low => 3. * block_height,
@@ -121,13 +142,17 @@ impl<'a> Widget for WaveformWidget<'a> {
                 );
 
                 let loudness_linear = 10.0_f32.powf(loudness_db / 20.0);
+                // println!(
+                //     "loudness_linear={} loudness_db={}",
+                //     loudness_linear, loudness_db
+                // );
                 Shape::rect_filled(
                     Rect::from_min_max(min, max),
                     CornerRadius::default(),
                     match band {
-                        Band::Low => gradient_lows.lookup_color(loudness_linear),
-                        Band::Mid => gradient_mids.lookup_color(loudness_linear),
-                        Band::High => gradient_highs.lookup_color(loudness_linear),
+                        Band::Low => gradient_lows.lookup_color(loudness_linear * 2.),
+                        Band::Mid => gradient_mids.lookup_color(loudness_linear * 2.),
+                        Band::High => gradient_highs.lookup_color(loudness_linear * 5.),
                     },
                 )
             };
@@ -138,16 +163,31 @@ impl<'a> Widget for WaveformWidget<'a> {
             } else {
                 let bands_average = self
                     .waveform
-                    .block_bands_max(&block_config, cursor_block_index as usize);
+                    .block_bands_rms(&block_config, cursor_block_index as usize);
                 shapes.push(create_shape(&cursor_x, Band::Low, bands_average[0]));
                 shapes.push(create_shape(&cursor_x, Band::Mid, bands_average[1]));
                 shapes.push(create_shape(&cursor_x, Band::High, bands_average[2]));
             }
-            cursor_x += block_width;
+            cursor_x = max_x;
             cursor_block_index += 1.;
         }
-        println!("shapes={:#?}", shapes.first());
+
+        // println!("shapes.first={:#?}", shapes.first());
+        // println!("shapes.last={:#?}", shapes.last());
         ui.painter().add(shapes);
+
+        // Draw playhead
+        let playhead_x = ui.cursor().min.x
+            + playhead_margin_left.to_beats(self.waveform.sample_rate, self.bpm)
+                * blocks_per_beat
+                * block_width;
+        ui.painter().add(Shape::line_segment(
+            [
+                pos2(playhead_x, ui.cursor().min.y),
+                pos2(playhead_x, ui.cursor().min.y + available_size.y),
+            ],
+            Stroke::new(1.0, Color32::PURPLE),
+        ));
         ui.response()
     }
 }
