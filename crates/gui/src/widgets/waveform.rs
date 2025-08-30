@@ -42,32 +42,20 @@ impl<'a> Widget for WaveformWidget<'a> {
         let available_size = ui.available_size();
         println!("available_size={:?}", available_size);
 
+        let cursor_min_x = ui.cursor().min.x;
         let cursor_min_y = ui.cursor().min.y;
 
-        let blocks_per_beat = 30.;
+        let blocks_per_beat = 8;
 
         let block_config = BlockConfig {
-            length_seconds: (self.bpm.unwrap_or(123.) / 60.) / blocks_per_beat,
+            length_seconds: (self.bpm.unwrap_or(123.) / 60.) / blocks_per_beat as f32,
         };
 
         // Zoom
         let playhead_margin_left = Time::Beat(4.0);
         let playhead_span = Time::Beat(16.0);
         let playhead_margin_right = playhead_margin_left.clone();
-
-        // TODO: This somehow depends on the margins/spans
-        let beats_in_view = playhead_margin_left.to_beats(self.waveform.sample_rate, self.bpm)
-            + playhead_span.to_beats(self.waveform.sample_rate, self.bpm)
-            + playhead_margin_right.to_beats(self.waveform.sample_rate, self.bpm);
-        let block_height = available_size.y / 3.;
-
-        let blocks_in_view = beats_in_view * blocks_per_beat;
-        println!("blocks_in_view={}", blocks_in_view);
-        let block_width = available_size.x / blocks_in_view;
-        println!("block_width={}", block_width);
-
-        let mut shapes: Vec<Shape> = Vec::with_capacity(blocks_in_view as usize + 1);
-
+        //
         // The first pixel on the screen refers to this second
         let start_seconds = self.playhead_seconds
             - playhead_margin_left.to_seconds(self.waveform.sample_rate, self.bpm);
@@ -79,7 +67,31 @@ impl<'a> Widget for WaveformWidget<'a> {
             block_config.length_seconds
         );
 
-        let offset_blocks = start_block_index.fract();
+        let offset_blocks = {
+            let start_block_index_fract = start_block_index.fract();
+            if start_block_index_fract < 0. {
+                1.0 + start_block_index_fract
+            } else {
+                start_block_index_fract
+            }
+        };
+
+        // TODO: This somehow depends on the margins/spans
+        let beats_in_view = (playhead_margin_left.to_beats(self.waveform.sample_rate, self.bpm)
+            + playhead_span.to_beats(self.waveform.sample_rate, self.bpm)
+            + playhead_margin_right.to_beats(self.waveform.sample_rate, self.bpm))
+            as usize;
+
+        let block_height = available_size.y / 3.;
+
+        let blocks_in_view =
+            beats_in_view * blocks_per_beat + if offset_blocks == 0. { 0 } else { 1 };
+        println!("blocks_in_view={}", blocks_in_view);
+        let block_width = available_size.x / blocks_in_view as f32;
+        println!("block_width={}", block_width);
+
+        let mut shapes: Vec<Shape> = Vec::with_capacity(blocks_in_view);
+
         println!(
             "offset_blocks={} start_block_index={}",
             offset_blocks, start_block_index
@@ -107,16 +119,16 @@ impl<'a> Widget for WaveformWidget<'a> {
         });
 
         // Draw Waveform blocks
-        for i in 0..blocks_in_view as usize {
+        for i in 0..blocks_in_view {
             enum Band {
                 Low,
                 Mid,
                 High,
             }
             let max_x = if i == 0 {
-                cursor_x + (1. - start_block_index.fract()) * block_width
+                cursor_x + ((1. - offset_blocks) * block_width)
             } else if i == blocks_in_view as usize - 1 {
-                (cursor_x + block_width).min(available_size.x)
+                cursor_x + (offset_blocks * block_width)
             } else {
                 cursor_x + block_width
             };
@@ -177,10 +189,10 @@ impl<'a> Widget for WaveformWidget<'a> {
         ui.painter().add(shapes);
 
         // Draw playhead
-        let playhead_x = ui.cursor().min.x
-            + playhead_margin_left.to_beats(self.waveform.sample_rate, self.bpm)
-                * blocks_per_beat
-                * block_width;
+        let playhead_x = cursor_min_x
+            + (playhead_margin_left.to_beats(self.waveform.sample_rate, self.bpm)
+                * blocks_per_beat as f32
+                * block_width);
         ui.painter().add(Shape::line_segment(
             [
                 pos2(playhead_x, ui.cursor().min.y),

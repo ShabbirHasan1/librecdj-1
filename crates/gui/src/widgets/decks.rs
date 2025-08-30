@@ -163,7 +163,7 @@ impl<'a> DeckWidget<'a> {
                         &WaveformMode::Zoom,
                         deck.player_state.playhead_secs().unwrap_or(0.) as f32,
                         deck.player_state.initial_bpm(),
-                    )); // self.render_waveform(ui, deck_index);
+                    ));
                 }
             });
         });
