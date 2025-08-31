@@ -24,6 +24,10 @@ impl Waveform {
         self.bands.len()
     }
 
+    pub fn count_beats(&self, initial_bpm: f32) -> f32 {
+        self.duration_seconds() / 60. * initial_bpm
+    }
+
     pub fn duration_seconds(&self) -> f32 {
         self.count_samples() as f32 / self.sample_rate as f32
     }
@@ -40,28 +44,46 @@ impl Waveform {
         start_pos_samples..end_pos_samples
     }
 
+    // Averaged rms with window size of 1024 samples
     pub fn block_bands_rms(&self, config: &BlockConfig, block_index: usize) -> [f32; 3] {
-        let mut low_sum = 0.;
-        let mut mid_sum = 0.;
-        let mut high_sum = 0.;
+        let mut low_sum: f32 = 0.;
+        let mut mid_sum: f32 = 0.;
+        let mut high_sum: f32 = 0.;
 
         let block_index_range = self.block_index_range(config, block_index);
         let block_count = block_index_range.clone().count() as f32;
 
-        for i in block_index_range {
+        let mut low_window_sum = 0.;
+        let mut mid_window_sum = 0.;
+        let mut high_window_sum = 0.;
+        let mut window_i = 0;
+        const WINDOW_SIZE: usize = 1024;
+        const WINDOW_SIZE_F32: f32 = WINDOW_SIZE as f32;
+        for i in block_index_range.clone() {
             if i < 0 {
-                continue;
+                // noop
             } else {
                 let i = i as usize;
-                low_sum += self.bands[i][0].powf(2.0);
-
-                mid_sum += self.bands[i][1].powf(2.0);
-                high_sum += self.bands[i][2].powf(2.0);
+                low_window_sum += self.bands[i][0].powf(2.0);
+                mid_window_sum += self.bands[i][1].powf(2.0);
+                high_window_sum += self.bands[i][2].powf(2.0);
+            }
+            if window_i == 1024 {
+                low_sum += (low_window_sum / WINDOW_SIZE_F32).sqrt().log(10.0) * 20.;
+                mid_sum += (mid_window_sum / WINDOW_SIZE_F32).sqrt().log(10.0) * 20.;
+                high_sum += (high_window_sum / WINDOW_SIZE_F32).sqrt().log(10.0) * 20.;
+                window_i = 0;
+                low_window_sum = 0.;
+                mid_window_sum = 0.;
+                high_window_sum = 0.;
+            } else {
+                window_i += 1;
             }
         }
-        low_sum = (low_sum / block_count).sqrt().log(10.0) * 20.;
-        mid_sum = (mid_sum / block_count).sqrt().log(10.0) * 20.;
-        high_sum = (high_sum / block_count).sqrt().log(10.0) * 20.;
+        let count_windows = block_count / WINDOW_SIZE as f32;
+        low_sum = low_sum / count_windows;
+        mid_sum = mid_sum / count_windows;
+        high_sum = high_sum / count_windows;
         [low_sum, mid_sum, high_sum]
     }
 }
