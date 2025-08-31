@@ -24,6 +24,10 @@ impl Waveform {
         self.bands.len()
     }
 
+    pub fn duration_seconds(&self) -> f32 {
+        self.count_samples() as f32 / self.sample_rate as f32
+    }
+
     pub fn block_count(&self, config: &BlockConfig) -> usize {
         self.count_samples() / config.length_samples(self.sample_rate)
     }
