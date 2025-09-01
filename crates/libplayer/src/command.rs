@@ -1,3 +1,4 @@
+use num_derive::NumOps;
 use serde::{Deserialize, Serialize};
 
 use crate::state::PlayerStateMetadata;
@@ -56,6 +57,21 @@ pub enum Time {
     /// Time unit in seconds
     // TODO: Maybe Seconds is a better name?
     Seconds(f32),
+}
+
+#[derive(Debug, Copy, Clone, Deserialize, Serialize, PartialEq, NumOps)]
+pub struct Beat(pub f32);
+
+impl Beat {
+    pub fn into_f32(&self) -> f32 {
+        self.0
+    }
+}
+
+impl Into<Time> for Beat {
+    fn into(self) -> Time {
+        Time::Beat(self.0)
+    }
 }
 
 impl Time {

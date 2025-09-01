@@ -7,7 +7,7 @@ use eframe::{
 };
 use libbackend::{
     libplayer::BeatPosition,
-    state::{Deck, WaveformMode},
+    state::{Deck, WaveformMode, WaveformState},
 };
 use once_cell::sync::Lazy;
 use tracing::trace;
@@ -25,7 +25,7 @@ use crate::{
 pub struct DeckWidget<'a> {
     decks: &'a [Deck; 4],
     positions: &'a [BeatPosition; 5],
-    waveform_mode: &'a WaveformMode,
+    waveform_state: &'a WaveformState,
     selected_deck_index: &'a usize,
 }
 
@@ -47,13 +47,13 @@ impl<'a> DeckWidget<'a> {
     pub fn new(
         decks: &'a [Deck; 4],
         positions: &'a [BeatPosition; 5],
-        waveform_mode: &'a WaveformMode,
+        waveform_state: &'a WaveformState,
         selected_deck_index: &'a usize,
     ) -> Self {
         Self {
             decks,
             positions,
-            waveform_mode,
+            waveform_state,
             selected_deck_index,
         }
     }
@@ -160,7 +160,7 @@ impl<'a> DeckWidget<'a> {
                 if let Some(waveform) = &deck.waveform {
                     ui.add(WaveformWidget::new(
                         waveform,
-                        self.waveform_mode,
+                        self.waveform_state,
                         deck.player_state.playhead_secs().unwrap_or(0.) as f32,
                         deck.player_state.initial_bpm(),
                     ));

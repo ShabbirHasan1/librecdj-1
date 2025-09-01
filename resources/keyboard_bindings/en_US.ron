@@ -67,7 +67,9 @@
         "F11":  Action(ToggleFullScreen),
 
         // Change waveform size
-        "Spacebar": Action(ToggleWaveformZoom),
+        "Spacebar": Action(Waveform(ToggleMode)),
+        "=": Action(Waveform(HalveZoom)),
+        "-": Action(Waveform(DoubleZoom)),
 
         // Library
         "PageUp":   Action(Library(Move ( position: RelativePage(-1), load: None))),

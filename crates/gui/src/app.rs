@@ -136,7 +136,7 @@ impl eframe::App for App {
                         ui.add(DeckWidget::new(
                             &self.backend.state.decks,
                             &self.backend.state.positions,
-                            &self.backend.state.waveform_mode,
+                            &self.backend.state.waveform_state,
                             &self.backend.state.selected_deck_index,
                         ));
                     });

@@ -1,15 +1,21 @@
 use std::marker::PhantomData;
 
-use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Shape, Stroke, Widget, pos2};
+use eframe::{
+    egui::{Color32, CornerRadius, Pos2, Rect, Shape, Stroke, Widget, pos2},
+    emath::GuiRounding,
+};
 use libbackend::{
     libplayer::Time,
     libwaveform::{BlockConfig, Waveform},
-    state::WaveformMode,
+    state::{WaveformMode, WaveformState},
 };
 use tracing::error;
 
 use crate::{
-    colors::{COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH, COLOR_WAVEFORM_LOW, COLOR_WAVEFORM_MID},
+    colors::{
+        COLOR_PLAYHEAD, COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH, COLOR_WAVEFORM_LOW,
+        COLOR_WAVEFORM_MID,
+    },
     egui_extension::LibreCDJUI,
     gradient::{ColorGradientOptions, Gradient},
 };
@@ -17,7 +23,7 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct WaveformWidget<'a> {
     waveform: &'a Waveform,
-    mode: &'a WaveformMode,
+    waveform_state: &'a WaveformState,
     playhead_seconds: f32,
     initial_bpm: Option<f32>,
 }
@@ -25,13 +31,13 @@ pub struct WaveformWidget<'a> {
 impl<'a> WaveformWidget<'a> {
     pub fn new(
         waveform: &'a Waveform,
-        mode: &'a WaveformMode,
+        waveform_state: &'a WaveformState,
         playhead_seconds: f32,
         initial_bpm: Option<f32>,
     ) -> Self {
         Self {
             waveform,
-            mode,
+            waveform_state,
             playhead_seconds,
             initial_bpm,
         }
@@ -45,6 +51,7 @@ impl<'a> Widget for WaveformWidget<'a> {
 
         let cursor_min_x = ui.cursor().min.x;
         let cursor_min_y = ui.cursor().min.y;
+        let pixels_per_point = ui.pixels_per_point();
 
         // TODO: Make gradients Lazy statics
         let gradient_lows = Gradient::with_options(&ColorGradientOptions::StartEnd {
@@ -97,7 +104,7 @@ impl<'a> Widget for WaveformWidget<'a> {
 
             let loudness_linear = 10.0_f32.powf(loudness_db / 20.0);
             Shape::rect_filled(
-                Rect::from_min_max(min, max),
+                Rect::from_min_max(min, max).round_to_pixels(pixels_per_point),
                 CornerRadius::default(),
                 match band {
                     Band::Low => gradient_lows.lookup_color(loudness_linear),
@@ -107,7 +114,7 @@ impl<'a> Widget for WaveformWidget<'a> {
             )
         };
 
-        let waveform_block_shapes: Vec<Shape> = match self.mode {
+        let waveform_block_shapes: Vec<Shape> = match self.waveform_state.mode {
             WaveformMode::Zoom => {
                 let blocks_per_beat = 16;
 
@@ -119,7 +126,7 @@ impl<'a> Widget for WaveformWidget<'a> {
                 // dbg!(block_config.length_seconds);
 
                 let playhead_margin_left = Time::Beat(4.0);
-                let playhead_span = Time::Beat(16.0);
+                let playhead_span: Time = self.waveform_state.span_size_beats.into();
                 let playhead_margin_right = playhead_margin_left.clone();
                 //
                 // The first pixel on the screen refers to this second
@@ -313,12 +320,16 @@ impl<'a> Widget for WaveformWidget<'a> {
 
         // Draw playheader
         const STROKE_WIDTH: f32 = 1.0;
-        ui.painter().add(Shape::line_segment(
-            [
-                pos2(playhead_x, ui.cursor().min.y),
-                pos2(playhead_x, ui.cursor().min.y + available_size.y),
+        ui.painter().add(Shape::dashed_line_with_offset(
+            &[
+                pos2(playhead_x, ui.cursor().min.y).round_to_pixel_center(pixels_per_point),
+                pos2(playhead_x, ui.cursor().min.y + available_size.y)
+                    .round_to_pixel_center(pixels_per_point),
             ],
-            Stroke::new(STROKE_WIDTH, Color32::PURPLE),
+            Stroke::new(STROKE_WIDTH, *COLOR_PLAYHEAD),
+            &[available_size.y / 7.],
+            &[available_size.y / 7.],
+            available_size.y / 14.,
         ));
 
         ui.response()

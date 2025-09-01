@@ -1,4 +1,4 @@
-use libplayer::{BeatPosition, PlayerCommand, PlayerStateMetadata};
+use libplayer::{Beat, BeatPosition, PlayerCommand, PlayerStateMetadata, Time};
 use rtrb::{Consumer, Producer};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -22,7 +22,10 @@ use crate::{
         Deck, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination, key_event::LCDJKeyEvent,
     },
     library::{Library, LibraryCommand, LibraryEvent, MarkPlayedKind},
-    state::{MainMenuState, PopupResult, PopupState, PopupTrait, State, WaveformMode},
+    state::{
+        DEFAULT_WAVEFORM_SPAN_BEATS, MAX_WAVEFORM_SPAN_BEATS, MIN_WAVEFORM_SPAN_BEATS,
+        MainMenuState, PopupResult, PopupState, PopupTrait, State, WaveformMode,
+    },
 };
 
 const FROM_AUDIO_RECV_LOOP_SLEEP: Duration = Duration::from_millis(1000 / 30);
@@ -45,8 +48,16 @@ pub enum BackendCommand {
         sync_selected_deck: bool,
     },
     WaveformMode(Option<WaveformMode>),
+    WaveformSpan(WaveformSpan),
     MarkDeckPlayed(Deck, Option<bool>),
     FullScreen(Option<bool>),
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub enum WaveformSpan {
+    Double,
+    Halve,
+    Reset,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -343,11 +354,28 @@ impl Backend {
                 self.set_selected_deck(deck);
             }
             BackendCommand::WaveformMode(waveform_mode) => {
-                self.state.waveform_mode = match waveform_mode {
+                self.state.waveform_state.mode = match waveform_mode {
                     Some(waveform_mode) => waveform_mode,
-                    None => self.state.waveform_mode.toggle(),
+                    None => self.state.waveform_state.mode.toggle(),
                 }
             }
+            BackendCommand::WaveformSpan(waveform_span) => match waveform_span {
+                WaveformSpan::Double => {
+                    self.state.waveform_state.span_size_beats = Beat(
+                        (self.state.waveform_state.span_size_beats.into_f32() * 2.)
+                            .min(MAX_WAVEFORM_SPAN_BEATS),
+                    );
+                }
+                WaveformSpan::Halve => {
+                    self.state.waveform_state.span_size_beats = Beat(
+                        (self.state.waveform_state.span_size_beats.into_f32() / 2.)
+                            .max(MIN_WAVEFORM_SPAN_BEATS),
+                    );
+                }
+                WaveformSpan::Reset => {
+                    self.state.waveform_state.span_size_beats = Beat(DEFAULT_WAVEFORM_SPAN_BEATS);
+                }
+            },
             BackendCommand::CloneDeck {
                 from,
                 to,
