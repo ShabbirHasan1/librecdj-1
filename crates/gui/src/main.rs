@@ -2,6 +2,7 @@ mod app;
 mod colors;
 #[macro_use]
 mod egui_extension;
+mod cache;
 mod gradient;
 mod key_handling;
 mod widgets;

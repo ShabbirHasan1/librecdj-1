@@ -19,13 +19,14 @@ use crate::{
     },
     egui_extension::LibreCDJUI,
     gradient::{ColorGradientOptions, Gradient},
-    widgets::waveform::WaveformWidget,
+    widgets::waveform::{WaveformBlockCache, WaveformWidget},
 };
 
 pub struct DeckWidget<'a> {
     decks: &'a [Deck; 4],
     positions: &'a [BeatPosition; 5],
     waveform_state: &'a WaveformState,
+    waveform_caches: &'a [WaveformBlockCache; 4],
     selected_deck_index: &'a usize,
 }
 
@@ -48,12 +49,15 @@ impl<'a> DeckWidget<'a> {
         decks: &'a [Deck; 4],
         positions: &'a [BeatPosition; 5],
         waveform_state: &'a WaveformState,
+        waveform_caches: &'a [WaveformBlockCache; 4],
+
         selected_deck_index: &'a usize,
     ) -> Self {
         Self {
             decks,
             positions,
             waveform_state,
+            waveform_caches,
             selected_deck_index,
         }
     }
@@ -163,6 +167,7 @@ impl<'a> DeckWidget<'a> {
                         self.waveform_state,
                         deck.player_state.playhead_secs().unwrap_or(0.) as f32,
                         deck.player_state.initial_bpm(),
+                        &self.waveform_caches[deck_index],
                     ));
                 }
             });

@@ -1,4 +1,8 @@
-use std::marker::PhantomData;
+use std::{
+    marker::PhantomData,
+    rc::Rc,
+    sync::{Arc, Mutex},
+};
 
 use eframe::{
     egui::{Color32, CornerRadius, Pos2, Rect, Shape, Stroke, Widget, pos2},
@@ -12,6 +16,7 @@ use libbackend::{
 use tracing::error;
 
 use crate::{
+    cache::Cache,
     colors::{
         COLOR_PLAYHEAD, COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH, COLOR_WAVEFORM_LOW,
         COLOR_WAVEFORM_MID,
@@ -21,11 +26,26 @@ use crate::{
 };
 
 #[derive(Debug, Clone)]
+pub struct WaveformBlockCache {
+    pub zoom: Arc<Mutex<Cache<usize, [f32; 3], BlockConfig>>>,
+    pub overview: Arc<Mutex<Cache<usize, [f32; 3], BlockConfig>>>,
+}
+
+impl WaveformBlockCache {
+    pub fn new() -> Self {
+        Self {
+            zoom: Arc::new(Mutex::new(Cache::new())),
+            overview: Arc::new(Mutex::new(Cache::new())),
+        }
+    }
+}
+
 pub struct WaveformWidget<'a> {
     waveform: &'a Waveform,
     waveform_state: &'a WaveformState,
     playhead_seconds: f32,
     initial_bpm: Option<f32>,
+    waveform_cache: &'a WaveformBlockCache,
 }
 
 impl<'a> WaveformWidget<'a> {
@@ -34,20 +54,22 @@ impl<'a> WaveformWidget<'a> {
         waveform_state: &'a WaveformState,
         playhead_seconds: f32,
         initial_bpm: Option<f32>,
+        waveform_cache: &'a WaveformBlockCache,
     ) -> Self {
         Self {
             waveform,
             waveform_state,
             playhead_seconds,
             initial_bpm,
+            waveform_cache,
         }
     }
 }
 
 impl<'a> Widget for WaveformWidget<'a> {
-    fn ui(self, ui: &mut eframe::egui::Ui) -> eframe::egui::Response {
+    fn ui(mut self, ui: &mut eframe::egui::Ui) -> eframe::egui::Response {
         let available_size = ui.available_size();
-        println!("available_size={:?}", available_size);
+        // println!("available_size={:?}", available_size);
 
         let cursor_min_x = ui.cursor().min.x;
         let cursor_min_y = ui.cursor().min.y;
@@ -190,9 +212,16 @@ impl<'a> Widget for WaveformWidget<'a> {
                     {
                         // noop
                     } else {
-                        let bands_average = self
-                            .waveform
-                            .block_bands_rms(&block_config, cursor_block_index as usize);
+                        let cursor_block_index_usize = cursor_block_index as usize;
+                        let mut cache_zoom = self.waveform_cache.zoom.lock().unwrap();
+                        let bands_average = cache_zoom.lookup_or_insert(
+                            &cursor_block_index_usize,
+                            &block_config,
+                            || {
+                                self.waveform
+                                    .block_bands_rms(&block_config, cursor_block_index_usize)
+                            },
+                        );
                         shapes.push(create_shape(
                             &cursor_x,
                             &max_x,
@@ -277,9 +306,16 @@ impl<'a> Widget for WaveformWidget<'a> {
                     {
                         // noop
                     } else {
-                        let bands_average = self
-                            .waveform
-                            .block_bands_rms(&block_config, cursor_block_index as usize);
+                        let cursor_block_index_usize = cursor_block_index as usize;
+                        let mut cache_overview = self.waveform_cache.overview.lock().unwrap();
+                        let bands_average = cache_overview.lookup_or_insert(
+                            &cursor_block_index_usize,
+                            &block_config,
+                            || {
+                                self.waveform
+                                    .block_bands_rms(&block_config, cursor_block_index_usize)
+                            },
+                        );
                         shapes.push(create_shape(
                             &cursor_x,
                             &max_x,

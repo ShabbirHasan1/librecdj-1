@@ -6,6 +6,7 @@ use crate::{
         decks::DeckWidget,
         library::{LibraryWidget, SIGNAL_LIBRARY_CURRENT_AMOUNT_ITEMS},
         popups::Popup,
+        waveform::WaveformBlockCache,
     },
 };
 
@@ -20,6 +21,7 @@ use tracing::debug;
 pub struct App {
     pub backend: Backend,
     pub jack_backend: JackBackend,
+    pub waveform_caches: [WaveformBlockCache; 4],
 }
 
 fn setup_fonts(ctx: &egui::Context) {
@@ -84,9 +86,17 @@ impl App {
             ..Default::default()
         });
 
+        let waveform_caches = [
+            WaveformBlockCache::new(),
+            WaveformBlockCache::new(),
+            WaveformBlockCache::new(),
+            WaveformBlockCache::new(),
+        ];
+
         Ok(Self {
             backend,
             jack_backend,
+            waveform_caches,
         })
     }
 }
@@ -137,6 +147,7 @@ impl eframe::App for App {
                             &self.backend.state.decks,
                             &self.backend.state.positions,
                             &self.backend.state.waveform_state,
+                            &self.waveform_caches,
                             &self.backend.state.selected_deck_index,
                         ));
                     });

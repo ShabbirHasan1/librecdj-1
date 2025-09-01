@@ -8,7 +8,7 @@ pub struct Waveform {
     pub bands: Arc<Vec<[f32; 3]>>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BlockConfig {
     pub length_seconds: f32,
 }
