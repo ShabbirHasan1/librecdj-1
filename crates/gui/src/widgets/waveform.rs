@@ -9,7 +9,7 @@ use eframe::{
     emath::GuiRounding,
 };
 use libbackend::{
-    libplayer::Time,
+    libplayer::{Beat, Time},
     libwaveform::{BlockConfig, Waveform},
     state::{WaveformMode, WaveformState},
 };
@@ -46,6 +46,7 @@ pub struct WaveformWidget<'a> {
     playhead_seconds: f32,
     initial_bpm: Option<f32>,
     waveform_cache: &'a WaveformBlockCache,
+    playhead_offset_top: f32,
 }
 
 impl<'a> WaveformWidget<'a> {
@@ -55,6 +56,7 @@ impl<'a> WaveformWidget<'a> {
         playhead_seconds: f32,
         initial_bpm: Option<f32>,
         waveform_cache: &'a WaveformBlockCache,
+        playhead_offset_top: f32,
     ) -> Self {
         Self {
             waveform,
@@ -62,6 +64,7 @@ impl<'a> WaveformWidget<'a> {
             playhead_seconds,
             initial_bpm,
             waveform_cache,
+            playhead_offset_top,
         }
     }
 }
@@ -69,7 +72,6 @@ impl<'a> WaveformWidget<'a> {
 impl<'a> Widget for WaveformWidget<'a> {
     fn ui(mut self, ui: &mut eframe::egui::Ui) -> eframe::egui::Response {
         let available_size = ui.available_size();
-        // println!("available_size={:?}", available_size);
 
         let cursor_min_x = ui.cursor().min.x;
         let cursor_min_y = ui.cursor().min.y;
@@ -145,19 +147,18 @@ impl<'a> Widget for WaveformWidget<'a> {
                         / blocks_per_beat as f32,
                 };
 
-                // dbg!(block_config.length_seconds);
-
-                let playhead_margin_left = Time::Beat(4.0);
-                let playhead_span: Time = self.waveform_state.span_size_beats.into();
-                let playhead_margin_right = playhead_margin_left.clone();
+                let playhead_margin_left: Beat = Beat(4.0);
+                let playhead_span: Beat = self.waveform_state.span_size_beats;
+                let playhead_margin_right: Beat = playhead_margin_left.clone();
                 //
                 // The first pixel on the screen refers to this second
                 let start_seconds = self.playhead_seconds
-                    - playhead_margin_left.to_seconds(self.waveform.sample_rate, self.initial_bpm);
+                    - playhead_margin_left
+                        .into_time()
+                        .to_seconds(self.waveform.sample_rate, self.initial_bpm);
 
                 // The first block on the screen
                 let start_block_index = start_seconds / block_config.length_seconds;
-                // println!(
                 //     "start_block_index={start_block_index} block_config.length_seconds={}",
                 //     block_config.length_seconds
                 // );
@@ -172,28 +173,21 @@ impl<'a> Widget for WaveformWidget<'a> {
                 };
 
                 // TODO: This somehow depends on the margins/spans
-                let beats_in_view = (playhead_margin_left
-                    .to_beats(self.waveform.sample_rate, self.initial_bpm)
-                    + playhead_span.to_beats(self.waveform.sample_rate, self.initial_bpm)
-                    + playhead_margin_right.to_beats(self.waveform.sample_rate, self.initial_bpm))
-                    as usize;
-                // dbg!(beats_in_view);
+                let beats_in_view =
+                    (playhead_margin_left + playhead_span + playhead_margin_right).into_usize();
 
-                let blocks_in_view =
-                    beats_in_view * blocks_per_beat + if offset_blocks == 0. { 0 } else { 1 };
-                // dbg!(blocks_in_view);
-                // println!("blocks_in_view={}", blocks_in_view);
+                let blocks_in_view = beats_in_view * blocks_per_beat;
                 let block_width = available_size.x / blocks_in_view as f32;
-                // println!("block_width={}", block_width);
+
+                // Actually we might display one block more, but this shouldn't affect the block_width
+                let blocks_in_view = blocks_in_view + if offset_blocks == 0. { 0 } else { 1 };
 
                 let mut shapes: Vec<Shape> = Vec::with_capacity(blocks_in_view);
 
-                // println!(
                 //     "offset_blocks={} start_block_index={}",
                 //     offset_blocks, start_block_index
                 // );
 
-                // println!("ui.cursor={:#?}", ui.cursor());
                 let mut cursor_x = ui.cursor().min.x;
                 let mut cursor_block_index = start_block_index;
 
@@ -245,15 +239,14 @@ impl<'a> Widget for WaveformWidget<'a> {
                     cursor_block_index += 1.;
                 }
 
-                // println!("shapes.first={:#?}", shapes.first());
-
+                let playhead_margin_left_f32 = playhead_margin_left.into_f32();
                 // Set x position of playhead
-                let stroke_width = block_width;
                 playhead_x = cursor_min_x
-                    + (playhead_margin_left.to_beats(self.waveform.sample_rate, self.initial_bpm)
-                        * (blocks_per_beat as f32 + 1.)
-                        * block_width
-                        - stroke_width);
+                    + (
+                        (playhead_margin_left_f32 * (blocks_per_beat as f32) + 1.) * block_width
+                            - STROKE_WIDTH
+                        // xasd
+                    );
                 shapes
             }
             WaveformMode::Overview => {
@@ -264,40 +257,27 @@ impl<'a> Widget for WaveformWidget<'a> {
                         / BLOCKS_PER_BEAT_OVERVIEW as f32,
                 };
 
-                // dbg!(block_config.length_seconds);
-
                 // The first block on the screen
                 let start_block_index = 0.0;
-                // println!(
-                //     "start_block_index={start_block_index} block_config.length_seconds={}",
-                //     block_config.length_seconds
-                // );
 
                 let beats_in_view =
                     self.waveform.count_beats(self.initial_bpm.unwrap_or(123.0)) as usize;
-                // dbg!(beats_in_view);
 
                 let blocks_in_view = beats_in_view * BLOCKS_PER_BEAT_OVERVIEW;
-                // dbg!(blocks_in_view);
-                // println!("blocks_in_view={}", blocks_in_view);
                 let block_width = available_size.x / blocks_in_view as f32;
-                // println!("block_width={}", block_width);
 
                 let mut shapes: Vec<Shape> = Vec::with_capacity(blocks_in_view);
 
-                // println!(
                 //     "offset_blocks={} start_block_index={}",
                 //     offset_blocks, start_block_index
                 // );
 
-                // println!("ui.cursor={:#?}", ui.cursor());
                 let mut cursor_x = ui.cursor().min.x;
                 let mut cursor_block_index = start_block_index;
 
                 // Add Waveform blocks to shapes
                 for _i in 0..blocks_in_view {
                     // if i == 0 {
-                    //    println!("cursor_x={cursor_x}");
                     // }
                     let max_x = cursor_x + block_width;
 
@@ -356,16 +336,14 @@ impl<'a> Widget for WaveformWidget<'a> {
 
         // Draw playheader
         const STROKE_WIDTH: f32 = 1.0;
-        ui.painter().add(Shape::dashed_line_with_offset(
-            &[
-                pos2(playhead_x, ui.cursor().min.y).round_to_pixel_center(pixels_per_point),
+        const STROKE_SEGMENTS: f32 = 6.;
+        ui.painter().add(Shape::line(
+            vec![
+                pos2(playhead_x, ui.cursor().min.y).round_to_pixels(pixels_per_point),
                 pos2(playhead_x, ui.cursor().min.y + available_size.y)
-                    .round_to_pixel_center(pixels_per_point),
+                    .round_to_pixels(pixels_per_point),
             ],
             Stroke::new(STROKE_WIDTH, *COLOR_PLAYHEAD),
-            &[available_size.y / 7.],
-            &[available_size.y / 7.],
-            available_size.y / 14.,
         ));
 
         ui.response()

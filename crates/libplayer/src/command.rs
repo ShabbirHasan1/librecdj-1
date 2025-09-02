@@ -66,6 +66,14 @@ impl Beat {
     pub fn into_f32(&self) -> f32 {
         self.0
     }
+
+    pub fn into_usize(&self) -> usize {
+        self.0 as usize
+    }
+
+    pub fn into_time(self) -> Time {
+        self.into()
+    }
 }
 
 impl Into<Time> for Beat {

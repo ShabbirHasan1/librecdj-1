@@ -25,7 +25,7 @@ colors! {
     COLOR_WAVEFORM_HIGH: "#8baaff",
     COLOR_WAVEFORM_MID: "#87cdcc",
     COLOR_WAVEFORM_LOW: "#d68bc9",
-    COLOR_PLAYHEAD: "#f006e6ff"
+    COLOR_PLAYHEAD: "#ec0cffff"
 }
 
 pub const COLOR_LIBRARY_BACKGROUND: Color32 = Color32::WHITE;

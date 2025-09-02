@@ -162,12 +162,20 @@ impl<'a> DeckWidget<'a> {
             ui.container(None, None, |ui| {
                 let deck = &self.decks[deck_index];
                 if let Some(waveform) = &deck.waveform {
+                    let offset_top = match deck_index {
+                        0 => 0.,
+                        1 => 1.,
+                        2 => 0.,
+                        3 => 1.,
+                        _ => panic!(),
+                    };
                     ui.add(WaveformWidget::new(
                         waveform,
                         self.waveform_state,
                         deck.player_state.playhead_secs().unwrap_or(0.) as f32,
                         deck.player_state.initial_bpm(),
                         &self.waveform_caches[deck_index],
+                        offset_top,
                     ));
                 }
             });
