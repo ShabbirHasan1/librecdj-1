@@ -386,8 +386,8 @@ impl Backend {
                     error!("Tried to clone deck to itself");
                     return;
                 }
-                self.state.decks[to].metadata = self.state.decks[from].metadata.clone();
-                self.state.decks[to].waveform = self.state.decks[from].waveform.clone();
+                let [deck_to, deck_from] = self.state.decks.get_disjoint_mut([to, from]).unwrap();
+                deck_to.clone_from(deck_from);
                 if let Err(_err) = self
                     .to_audio_mpsc_tx
                     .send(AudioEngineCommand::CloneDeck { from, to })
