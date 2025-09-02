@@ -25,8 +25,8 @@ const STROKE_WIDTH: f32 = 1.0;
 
 #[derive(Debug, Clone)]
 pub struct WaveformBlockCache {
-    pub zoom: Arc<Mutex<Cache<usize, [f32; 3], BlockConfig>>>,
-    pub overview: Arc<Mutex<Cache<usize, [f32; 3], BlockConfig>>>,
+    pub zoom: Arc<Mutex<Cache<usize, [f32; 3]>>>,
+    pub overview: Arc<Mutex<Cache<usize, [f32; 3]>>>,
 }
 
 impl WaveformBlockCache {
@@ -39,22 +39,22 @@ impl WaveformBlockCache {
 }
 
 pub struct WaveformWidget<'a> {
-    waveform: &'a Waveform,
+    waveform: &'a Option<Waveform>,
     waveform_state: &'a WaveformState,
     playhead_seconds: f32,
     initial_bpm: Option<f32>,
     waveform_cache: &'a WaveformBlockCache,
-    playhead_offset_top: f32,
+    file_id: &'a str,
 }
 
 impl<'a> WaveformWidget<'a> {
     pub fn new(
-        waveform: &'a Waveform,
+        waveform: &'a Option<Waveform>,
         waveform_state: &'a WaveformState,
         playhead_seconds: f32,
         initial_bpm: Option<f32>,
         waveform_cache: &'a WaveformBlockCache,
-        playhead_offset_top: f32,
+        file_id: &'a str,
     ) -> Self {
         Self {
             waveform,
@@ -62,7 +62,7 @@ impl<'a> WaveformWidget<'a> {
             playhead_seconds,
             initial_bpm,
             waveform_cache,
-            playhead_offset_top,
+            file_id,
         }
     }
 }
@@ -148,94 +148,6 @@ impl<'a> Widget for WaveformWidget<'a> {
                 let playhead_margin_left: Beat = Beat(4.0);
                 let playhead_span: Beat = self.waveform_state.span_size_beats;
                 let playhead_margin_right: Beat = playhead_margin_left.clone();
-                //
-                // The first pixel on the screen refers to this second
-                let start_seconds = self.playhead_seconds
-                    - playhead_margin_left
-                        .into_time()
-                        .to_seconds(self.waveform.sample_rate, self.initial_bpm);
-
-                // The first block on the screen
-                let start_block_index = start_seconds / block_config.length_seconds;
-                //     "start_block_index={start_block_index} block_config.length_seconds={}",
-                //     block_config.length_seconds
-                // );
-
-                let offset_blocks = {
-                    let start_block_index_fract = start_block_index.fract();
-                    if start_block_index_fract < 0. {
-                        1.0 + start_block_index_fract
-                    } else {
-                        start_block_index_fract
-                    }
-                };
-
-                // TODO: This somehow depends on the margins/spans
-                let beats_in_view =
-                    (playhead_margin_left + playhead_span + playhead_margin_right).into_usize();
-
-                let blocks_in_view = beats_in_view * blocks_per_beat;
-                let block_width = available_size.x / blocks_in_view as f32;
-
-                // Actually we might display one block more, but this shouldn't affect the block_width
-                let blocks_in_view = blocks_in_view + if offset_blocks == 0. { 0 } else { 1 };
-
-                let mut shapes: Vec<Shape> = Vec::with_capacity(blocks_in_view);
-
-                //     "offset_blocks={} start_block_index={}",
-                //     offset_blocks, start_block_index
-                // );
-
-                let mut cursor_x = ui.cursor().min.x;
-                let mut cursor_block_index = start_block_index;
-
-                // Add Waveform blocks to shapes
-                for i in 0..blocks_in_view {
-                    let max_x = if i == 0 {
-                        cursor_x + ((1. - offset_blocks) * block_width)
-                    } else if i == blocks_in_view as usize - 1 {
-                        cursor_x + (offset_blocks * block_width)
-                    } else {
-                        cursor_x + block_width
-                    };
-
-                    if cursor_block_index < 0.
-                        || cursor_block_index >= self.waveform.block_count(&block_config) as f32
-                    {
-                        // noop
-                    } else {
-                        let cursor_block_index_usize = cursor_block_index as usize;
-                        let mut cache_zoom = self.waveform_cache.zoom.lock().unwrap();
-                        let bands_average = cache_zoom.lookup_or_insert(
-                            &cursor_block_index_usize,
-                            &block_config,
-                            || {
-                                self.waveform
-                                    .block_bands_rms(&block_config, cursor_block_index_usize)
-                            },
-                        );
-                        shapes.push(create_shape(
-                            &cursor_x,
-                            &max_x,
-                            Band::Low,
-                            bands_average[0] + 6.,
-                        ));
-                        shapes.push(create_shape(
-                            &cursor_x,
-                            &max_x,
-                            Band::Mid,
-                            bands_average[1] + 6.,
-                        ));
-                        shapes.push(create_shape(
-                            &cursor_x,
-                            &max_x,
-                            Band::High,
-                            bands_average[2] + 6.,
-                        ));
-                    }
-                    cursor_x = max_x;
-                    cursor_block_index += 1.;
-                }
 
                 // Set x position of playhead
                 playhead_x = Self::playhead_position_when_zoom(
@@ -245,7 +157,100 @@ impl<'a> Widget for WaveformWidget<'a> {
                     playhead_span,
                     playhead_margin_right,
                 );
-                shapes
+
+                if let Some(waveform) = self.waveform {
+                    //
+                    // The first pixel on the screen refers to this second
+                    let start_seconds = self.playhead_seconds
+                        - playhead_margin_left
+                            .into_time()
+                            .to_seconds(waveform.sample_rate, self.initial_bpm);
+
+                    // The first block on the screen
+                    let start_block_index = start_seconds / block_config.length_seconds;
+                    //     "start_block_index={start_block_index} block_config.length_seconds={}",
+                    //     block_config.length_seconds
+                    // );
+
+                    let offset_blocks = {
+                        let start_block_index_fract = start_block_index.fract();
+                        if start_block_index_fract < 0. {
+                            1.0 + start_block_index_fract
+                        } else {
+                            start_block_index_fract
+                        }
+                    };
+
+                    // TODO: This somehow depends on the margins/spans
+                    let beats_in_view =
+                        (playhead_margin_left + playhead_span + playhead_margin_right).into_usize();
+
+                    let blocks_in_view = beats_in_view * blocks_per_beat;
+                    let block_width = available_size.x / blocks_in_view as f32;
+
+                    // Actually we might display one block more, but this shouldn't affect the block_width
+                    let blocks_in_view = blocks_in_view + if offset_blocks == 0. { 0 } else { 1 };
+
+                    let mut shapes: Vec<Shape> = Vec::with_capacity(blocks_in_view);
+
+                    //     "offset_blocks={} start_block_index={}",
+                    //     offset_blocks, start_block_index
+                    // );
+
+                    let mut cursor_x = ui.cursor().min.x;
+                    let mut cursor_block_index = start_block_index;
+
+                    // Add Waveform blocks to shapes
+                    for i in 0..blocks_in_view {
+                        let max_x = if i == 0 {
+                            cursor_x + ((1. - offset_blocks) * block_width)
+                        } else if i == blocks_in_view as usize - 1 {
+                            cursor_x + (offset_blocks * block_width)
+                        } else {
+                            cursor_x + block_width
+                        };
+
+                        if cursor_block_index < 0.
+                            || cursor_block_index >= waveform.block_count(&block_config) as f32
+                        {
+                            // noop
+                        } else {
+                            let cursor_block_index_usize = cursor_block_index as usize;
+                            let mut cache_zoom = self.waveform_cache.zoom.lock().unwrap();
+                            let bands_average = cache_zoom.lookup_or_insert(
+                                &cursor_block_index_usize,
+                                (&self.file_id, &block_config),
+                                || {
+                                    waveform
+                                        .block_bands_rms(&block_config, cursor_block_index_usize)
+                                },
+                            );
+                            shapes.push(create_shape(
+                                &cursor_x,
+                                &max_x,
+                                Band::Low,
+                                bands_average[0] + 6.,
+                            ));
+                            shapes.push(create_shape(
+                                &cursor_x,
+                                &max_x,
+                                Band::Mid,
+                                bands_average[1] + 6.,
+                            ));
+                            shapes.push(create_shape(
+                                &cursor_x,
+                                &max_x,
+                                Band::High,
+                                bands_average[2] + 6.,
+                            ));
+                        }
+                        cursor_x = max_x;
+                        cursor_block_index += 1.;
+                    }
+                    shapes
+                } else {
+                    vec![]
+                }
             }
             WaveformMode::Overview => {
                 const BLOCKS_PER_BEAT_OVERVIEW: usize = 1;
@@ -258,74 +263,79 @@ impl<'a> Widget for WaveformWidget<'a> {
                 // The first block on the screen
                 let start_block_index = 0.0;
 
-                let beats_in_view =
-                    self.waveform.count_beats(self.initial_bpm.unwrap_or(123.0)) as usize;
+                if let Some(waveform) = self.waveform {
+                    let beats_in_view =
+                        waveform.count_beats(self.initial_bpm.unwrap_or(123.0)) as usize;
 
-                let blocks_in_view = beats_in_view * BLOCKS_PER_BEAT_OVERVIEW;
-                let block_width = available_size.x / blocks_in_view as f32;
+                    let blocks_in_view = beats_in_view * BLOCKS_PER_BEAT_OVERVIEW;
+                    let block_width = available_size.x / blocks_in_view as f32;
 
-                let mut shapes: Vec<Shape> = Vec::with_capacity(blocks_in_view);
+                    let mut shapes: Vec<Shape> = Vec::with_capacity(blocks_in_view);
 
-                //     "offset_blocks={} start_block_index={}",
-                //     offset_blocks, start_block_index
-                // );
+                    //     "offset_blocks={} start_block_index={}",
+                    //     offset_blocks, start_block_index
+                    // );
 
-                let mut cursor_x = ui.cursor().min.x;
-                let mut cursor_block_index = start_block_index;
+                    let mut cursor_x = ui.cursor().min.x;
+                    let mut cursor_block_index = start_block_index;
 
-                // Add Waveform blocks to shapes
-                for _i in 0..blocks_in_view {
-                    // if i == 0 {
-                    // }
-                    let max_x = cursor_x + block_width;
+                    // Add Waveform blocks to shapes
+                    for _i in 0..blocks_in_view {
+                        // if i == 0 {
+                        // }
+                        let max_x = cursor_x + block_width;
 
-                    if cursor_block_index < 0.
-                        || cursor_block_index >= self.waveform.block_count(&block_config) as f32
-                    {
-                        // noop
-                    } else {
-                        let cursor_block_index_usize = cursor_block_index as usize;
-                        let mut cache_overview = self.waveform_cache.overview.lock().unwrap();
-                        let bands_average = cache_overview.lookup_or_insert(
-                            &cursor_block_index_usize,
-                            &block_config,
-                            || {
-                                self.waveform
-                                    .block_bands_rms(&block_config, cursor_block_index_usize)
-                            },
-                        );
-                        shapes.push(create_shape(
-                            &cursor_x,
-                            &max_x,
-                            Band::Low,
-                            bands_average[0] + 9.,
-                        ));
-                        shapes.push(create_shape(
-                            &cursor_x,
-                            &max_x,
-                            Band::Mid,
-                            bands_average[1] + 9.,
-                        ));
-                        shapes.push(create_shape(
-                            &cursor_x,
-                            &max_x,
-                            Band::High,
-                            bands_average[2] + 24.,
-                        ));
+                        if cursor_block_index < 0.
+                            || cursor_block_index >= waveform.block_count(&block_config) as f32
+                        {
+                            // noop
+                        } else {
+                            let cursor_block_index_usize = cursor_block_index as usize;
+                            let mut cache_overview = self.waveform_cache.overview.lock().unwrap();
+                            let bands_average = cache_overview.lookup_or_insert(
+                                &cursor_block_index_usize,
+                                (&self.file_id, &block_config),
+                                || {
+                                    waveform
+                                        .block_bands_rms(&block_config, cursor_block_index_usize)
+                                },
+                            );
+                            shapes.push(create_shape(
+                                &cursor_x,
+                                &max_x,
+                                Band::Low,
+                                bands_average[0] + 9.,
+                            ));
+                            shapes.push(create_shape(
+                                &cursor_x,
+                                &max_x,
+                                Band::Mid,
+                                bands_average[1] + 9.,
+                            ));
+                            shapes.push(create_shape(
+                                &cursor_x,
+                                &max_x,
+                                Band::High,
+                                bands_average[2] + 24.,
+                            ));
+                        }
+                        cursor_x = max_x;
+                        cursor_block_index += 1.;
                     }
-                    cursor_x = max_x;
-                    cursor_block_index += 1.;
+                    playhead_x = cursor_min_x
+                        + if self.playhead_seconds == 0. {
+                            -1.0
+                        } else if self.playhead_seconds < 0. {
+                            -2.0
+                        } else {
+                            (self.playhead_seconds / waveform.duration_seconds()).min(1.0)
+                                * available_size.x
+                        };
+                    shapes
+                } else {
+                    playhead_x = -2.;
+                    vec![]
                 }
-                playhead_x = cursor_min_x
-                    + if self.playhead_seconds == 0. {
-                        -1.0
-                    } else if self.playhead_seconds < 0. {
-                        -2.0
-                    } else {
-                        (self.playhead_seconds / self.waveform.duration_seconds()).min(1.0)
-                            * available_size.x
-                    };
-                shapes
             }
         };
 

@@ -158,35 +158,16 @@ impl<'a> DeckWidget<'a> {
             });
             ui.add_space(WIDTH_INDICATOR);
 
-            const WAVEFORM_MARGIN_TOP_BOTTOM: i8 = 10;
             ui.container(None, None, |ui| {
                 let deck = &self.decks[deck_index];
-                if let Some(waveform) = &deck.waveform {
-                    let offset_top = match deck_index {
-                        0 => 0.,
-                        1 => 1.,
-                        2 => 0.,
-                        3 => 1.,
-                        _ => panic!(),
-                    };
-                    ui.add(WaveformWidget::new(
-                        waveform,
-                        self.waveform_state,
-                        deck.player_state.playhead_secs().unwrap_or(0.) as f32,
-                        deck.player_state.initial_bpm(),
-                        &self.waveform_caches[deck_index],
-                        offset_top,
-                    ));
-                } else if self.waveform_state.mode == WaveformMode::Zoom {
-                    let playhead_x = WaveformWidget::playhead_position_when_zoom(
-                        ui.cursor().min.x,
-                        ui.available_size().x,
-                        Beat(4.),
-                        self.waveform_state.span_size_beats,
-                        Beat(4.),
-                    );
-                    WaveformWidget::render_playhead(ui, playhead_x);
-                }
+                ui.add(WaveformWidget::new(
+                    &deck.waveform,
+                    self.waveform_state,
+                    deck.player_state.playhead_secs().unwrap_or(0.) as f32,
+                    deck.player_state.initial_bpm(),
+                    &self.waveform_caches[deck_index],
+                    &deck.path,
+                ));
             });
         });
     }

@@ -13,6 +13,12 @@ pub struct BlockConfig {
     pub length_seconds: f32,
 }
 
+impl std::hash::Hash for BlockConfig {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.length_seconds.to_bits().hash(state);
+    }
+}
+
 impl BlockConfig {
     pub fn length_samples(&self, sample_rate: usize) -> usize {
         (self.length_seconds * sample_rate as f32) as usize
