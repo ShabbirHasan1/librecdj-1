@@ -1,11 +1,7 @@
-use std::{
-    marker::PhantomData,
-    rc::Rc,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 use eframe::{
-    egui::{Color32, CornerRadius, Pos2, Rect, Shape, Stroke, Widget, pos2},
+    egui::{Color32, CornerRadius, Pos2, Rect, Shape, Stroke, Ui, Widget, pos2},
     emath::GuiRounding,
 };
 use libbackend::{
@@ -24,6 +20,8 @@ use crate::{
     egui_extension::LibreCDJUI,
     gradient::{ColorGradientOptions, Gradient},
 };
+
+const STROKE_WIDTH: f32 = 1.0;
 
 #[derive(Debug, Clone)]
 pub struct WaveformBlockCache {
@@ -239,14 +237,14 @@ impl<'a> Widget for WaveformWidget<'a> {
                     cursor_block_index += 1.;
                 }
 
-                let playhead_margin_left_f32 = playhead_margin_left.into_f32();
                 // Set x position of playhead
-                playhead_x = cursor_min_x
-                    + (
-                        (playhead_margin_left_f32 * (blocks_per_beat as f32) + 1.) * block_width
-                            - STROKE_WIDTH
-                        // xasd
-                    );
+                playhead_x = Self::playhead_position_when_zoom(
+                    cursor_min_x,
+                    available_size.x,
+                    playhead_margin_left,
+                    playhead_span,
+                    playhead_margin_right,
+                );
                 shapes
             }
             WaveformMode::Overview => {
@@ -346,6 +344,40 @@ impl<'a> Widget for WaveformWidget<'a> {
             Stroke::new(STROKE_WIDTH, *COLOR_PLAYHEAD),
         ));
 
+        Self::render_playhead(ui, playhead_x);
+
         ui.response()
+    }
+}
+
+impl<'a> WaveformWidget<'a> {
+    pub fn render_playhead(ui: &mut Ui, playhead_x: f32) {
+        let pixels_per_point = ui.pixels_per_point();
+        let available_size = ui.available_size();
+        // Draw playheader
+        ui.painter().add(Shape::line(
+            vec![
+                pos2(playhead_x, ui.cursor().min.y).round_to_pixels(pixels_per_point),
+                pos2(playhead_x, ui.cursor().min.y + available_size.y)
+                    .round_to_pixels(pixels_per_point),
+            ],
+            Stroke::new(STROKE_WIDTH, *COLOR_PLAYHEAD),
+        ));
+    }
+
+    pub fn playhead_position_when_zoom(
+        cursor_min_x: f32,
+        available_size_x: f32,
+        playhead_margin_left: Beat,
+        playhead_span: Beat,
+        playhead_margin_right: Beat,
+    ) -> f32 {
+        cursor_min_x
+            + (available_size_x
+                * (playhead_margin_left.into_f32()
+                    / (playhead_margin_left.into_f32()
+                        + playhead_span.into_f32()
+                        + playhead_margin_right.into_f32())))
+            + STROKE_WIDTH
     }
 }

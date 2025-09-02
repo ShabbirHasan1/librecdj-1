@@ -6,7 +6,7 @@ use eframe::{
     epaint::{self, TextShape},
 };
 use libbackend::{
-    libplayer::BeatPosition,
+    libplayer::{Beat, BeatPosition},
     state::{Deck, WaveformMode, WaveformState},
 };
 use once_cell::sync::Lazy;
@@ -177,6 +177,15 @@ impl<'a> DeckWidget<'a> {
                         &self.waveform_caches[deck_index],
                         offset_top,
                     ));
+                } else if self.waveform_state.mode == WaveformMode::Zoom {
+                    let playhead_x = WaveformWidget::playhead_position_when_zoom(
+                        ui.cursor().min.x,
+                        ui.available_size().x,
+                        Beat(4.),
+                        self.waveform_state.span_size_beats,
+                        Beat(4.),
+                    );
+                    WaveformWidget::render_playhead(ui, playhead_x);
                 }
             });
         });
