@@ -29,8 +29,8 @@
       },
       "original": {
         "owner": "NixOS",
-        "ref": "fc5cc3361fccf24a8bb726c8ed04fa008a1302cb",
         "repo": "nixpkgs",
+        "rev": "fc5cc3361fccf24a8bb726c8ed04fa008a1302cb",
         "type": "github"
       }
     },
