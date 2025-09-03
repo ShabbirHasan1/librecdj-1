@@ -1,15 +1,14 @@
 use std::sync::{Arc, Mutex};
 
 use eframe::{
-    egui::{Color32, CornerRadius, Pos2, Rect, Shape, Stroke, Ui, Widget, pos2},
+    egui::{CornerRadius, Rect, Shape, Stroke, Ui, Widget, pos2},
     emath::GuiRounding,
 };
 use libbackend::{
-    libplayer::{Beat, Time},
+    libplayer::Beat,
     libwaveform::{BlockConfig, Waveform},
     state::{WaveformMode, WaveformState},
 };
-use tracing::error;
 
 use crate::{
     cache::Cache,
@@ -17,11 +16,12 @@ use crate::{
         COLOR_PLAYHEAD, COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH, COLOR_WAVEFORM_LOW,
         COLOR_WAVEFORM_MID,
     },
-    egui_extension::LibreCDJUI,
     gradient::{ColorGradientOptions, Gradient},
 };
 
 const STROKE_WIDTH: f32 = 1.0;
+const PLAYHEAD_MARGIN_LEFT: Beat = Beat(4.0);
+const PLAYHEAD_MARGIN_RIGHT: Beat = PLAYHEAD_MARGIN_LEFT;
 
 #[derive(Debug, Clone)]
 pub struct WaveformBlockCache {
@@ -68,7 +68,7 @@ impl<'a> WaveformWidget<'a> {
 }
 
 impl<'a> Widget for WaveformWidget<'a> {
-    fn ui(mut self, ui: &mut eframe::egui::Ui) -> eframe::egui::Response {
+    fn ui(self, ui: &mut eframe::egui::Ui) -> eframe::egui::Response {
         let available_size = ui.available_size();
 
         let cursor_min_x = ui.cursor().min.x;
@@ -145,9 +145,9 @@ impl<'a> Widget for WaveformWidget<'a> {
                         / blocks_per_beat as f32,
                 };
 
-                let playhead_margin_left: Beat = Beat(4.0);
+                let playhead_margin_left: Beat = PLAYHEAD_MARGIN_LEFT;
                 let playhead_span: Beat = self.waveform_state.span_size_beats;
-                let playhead_margin_right: Beat = playhead_margin_left.clone();
+                let playhead_margin_right: Beat = PLAYHEAD_MARGIN_RIGHT;
 
                 // Set x position of playhead
                 playhead_x = Self::playhead_position_when_zoom(
@@ -198,9 +198,12 @@ impl<'a> Widget for WaveformWidget<'a> {
                     // );
 
                     let mut cursor_x = ui.cursor().min.x;
-                    let mut cursor_block_index = start_block_index;
+                    let mut cursor_block_index: i32 = start_block_index as i32;
 
                     // Add Waveform blocks to shapes
+                    let mut cache_zoom = self.waveform_cache.zoom.lock().unwrap();
+                    let mut cache_zoom = cache_zoom.validate_cache((&self.file_id, &block_config));
+
                     for i in 0..blocks_in_view {
                         let max_x = if i == 0 {
                             cursor_x + ((1. - offset_blocks) * block_width)
@@ -210,21 +213,17 @@ impl<'a> Widget for WaveformWidget<'a> {
                             cursor_x + block_width
                         };
 
-                        if cursor_block_index < 0.
-                            || cursor_block_index >= waveform.block_count(&block_config) as f32
+                        if cursor_block_index < 0
+                            || cursor_block_index >= waveform.block_count(&block_config) as i32
                         {
                             // noop
                         } else {
                             let cursor_block_index_usize = cursor_block_index as usize;
-                            let mut cache_zoom = self.waveform_cache.zoom.lock().unwrap();
-                            let bands_average = cache_zoom.lookup_or_insert(
-                                &cursor_block_index_usize,
-                                (&self.file_id, &block_config),
-                                || {
+                            let bands_average =
+                                cache_zoom.lookup_or_insert(&cursor_block_index_usize, || {
                                     waveform
                                         .block_bands_rms(&block_config, cursor_block_index_usize)
-                                },
-                            );
+                                });
                             shapes.push(create_shape(
                                 &cursor_x,
                                 &max_x,
@@ -245,7 +244,7 @@ impl<'a> Widget for WaveformWidget<'a> {
                             ));
                         }
                         cursor_x = max_x;
-                        cursor_block_index += 1.;
+                        cursor_block_index += 1;
                     }
                     shapes
                 } else {
@@ -279,8 +278,12 @@ impl<'a> Widget for WaveformWidget<'a> {
                     let mut cursor_x = ui.cursor().min.x;
                     let mut cursor_block_index = start_block_index;
 
+                    let mut cache_overview = self.waveform_cache.overview.lock().unwrap();
+                    let mut cache_overview =
+                        cache_overview.validate_cache((&self.file_id, &block_config));
+
                     // Add Waveform blocks to shapes
-                    for _i in 0..blocks_in_view {
+                    for _ in 0..blocks_in_view {
                         // if i == 0 {
                         // }
                         let max_x = cursor_x + block_width;
@@ -291,15 +294,11 @@ impl<'a> Widget for WaveformWidget<'a> {
                             // noop
                         } else {
                             let cursor_block_index_usize = cursor_block_index as usize;
-                            let mut cache_overview = self.waveform_cache.overview.lock().unwrap();
-                            let bands_average = cache_overview.lookup_or_insert(
-                                &cursor_block_index_usize,
-                                (&self.file_id, &block_config),
-                                || {
+                            let bands_average =
+                                cache_overview.lookup_or_insert(&cursor_block_index_usize, || {
                                     waveform
                                         .block_bands_rms(&block_config, cursor_block_index_usize)
-                                },
-                            );
+                                });
                             shapes.push(create_shape(
                                 &cursor_x,
                                 &max_x,
@@ -344,7 +343,6 @@ impl<'a> Widget for WaveformWidget<'a> {
 
         // Draw playheader
         const STROKE_WIDTH: f32 = 1.0;
-        const STROKE_SEGMENTS: f32 = 6.;
         ui.painter().add(Shape::line(
             vec![
                 pos2(playhead_x, ui.cursor().min.y).round_to_pixels(pixels_per_point),
