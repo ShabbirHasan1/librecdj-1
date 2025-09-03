@@ -22,6 +22,10 @@ impl BlockConfig {
     pub fn length_samples(&self, sample_rate: usize) -> usize {
         (self.length_seconds * sample_rate as f32) as usize
     }
+
+    pub fn seconds_to_block_index(&self, seconds: f32) -> f32 {
+        seconds / self.length_seconds
+    }
 }
 
 impl Waveform {

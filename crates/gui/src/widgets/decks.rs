@@ -165,6 +165,7 @@ impl<'a> DeckWidget<'a> {
                     self.waveform_state,
                     deck.player_state.playhead_secs().unwrap_or(0.) as f32,
                     deck.player_state.initial_bpm(),
+                    &deck.player_state.looping,
                     &self.waveform_caches[deck_index],
                     &deck.path,
                 ));

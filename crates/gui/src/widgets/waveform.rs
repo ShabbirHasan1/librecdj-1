@@ -1,11 +1,11 @@
 use std::sync::{Arc, Mutex};
 
 use eframe::{
-    egui::{CornerRadius, Rect, Shape, Stroke, Ui, Widget, pos2},
+    egui::{Color32, CornerRadius, Rect, Shape, Stroke, Ui, Widget, pos2},
     emath::GuiRounding,
 };
 use libbackend::{
-    libplayer::Beat,
+    libplayer::{Beat, LoopState},
     libwaveform::{BlockConfig, Waveform},
     state::{WaveformMode, WaveformState},
 };
@@ -43,6 +43,7 @@ pub struct WaveformWidget<'a> {
     waveform_state: &'a WaveformState,
     playhead_seconds: f32,
     initial_bpm: Option<f32>,
+    looping: &'a Option<LoopState>,
     waveform_cache: &'a WaveformBlockCache,
     file_id: &'a str,
 }
@@ -53,6 +54,7 @@ impl<'a> WaveformWidget<'a> {
         waveform_state: &'a WaveformState,
         playhead_seconds: f32,
         initial_bpm: Option<f32>,
+        looping: &'a Option<LoopState>,
         waveform_cache: &'a WaveformBlockCache,
         file_id: &'a str,
     ) -> Self {
@@ -61,10 +63,17 @@ impl<'a> WaveformWidget<'a> {
             waveform_state,
             playhead_seconds,
             initial_bpm,
+            looping,
             waveform_cache,
             file_id,
         }
     }
+}
+
+pub enum ScreenPosition {
+    Exact(f32),
+    OutsideLeft,
+    OutsideRight,
 }
 
 impl<'a> Widget for WaveformWidget<'a> {
@@ -167,7 +176,7 @@ impl<'a> Widget for WaveformWidget<'a> {
                             .to_seconds(waveform.sample_rate, self.initial_bpm);
 
                     // The first block on the screen
-                    let start_block_index = start_seconds / block_config.length_seconds;
+                    let start_block_index = block_config.seconds_to_block_index(start_seconds);
                     //     "start_block_index={start_block_index} block_config.length_seconds={}",
                     //     block_config.length_seconds
                     // );
@@ -203,6 +212,14 @@ impl<'a> Widget for WaveformWidget<'a> {
                     // Add Waveform blocks to shapes
                     let mut cache_zoom = self.waveform_cache.zoom.lock().unwrap();
                     let mut cache_zoom = cache_zoom.validate_cache((&self.file_id, &block_config));
+
+                    let block_index_to_sreen_x = |block_index: f32| -> f32 {
+                        let block_index_relative = (block_index - start_block_index)
+                            .max(-1.)
+                            .min(blocks_in_view as f32);
+                        println!("block_index_relative={block_index_relative}");
+                        cursor_min_x + (block_index_relative * block_width)
+                    };
 
                     for i in 0..blocks_in_view {
                         let max_x = if i == 0 {
@@ -246,6 +263,61 @@ impl<'a> Widget for WaveformWidget<'a> {
                         cursor_x = max_x;
                         cursor_block_index += 1;
                     }
+
+                    // Draw loop marker
+                    if let Some(looping) = self.looping {
+                        let loop_start_block_index = block_config.seconds_to_block_index(
+                            looping.start as f32 / waveform.sample_rate as f32,
+                        );
+                        let loop_end_block_index = block_config.seconds_to_block_index(
+                            looping.end as f32 / waveform.sample_rate as f32,
+                        );
+
+                        let min = pos2(
+                            block_index_to_sreen_x(loop_start_block_index),
+                            cursor_min_y + margin_top_bottom_px,
+                        )
+                        .round_to_pixels(pixels_per_point);
+                        let max = pos2(
+                            block_index_to_sreen_x(loop_end_block_index),
+                            cursor_min_y + available_size.y - margin_top_bottom_px,
+                        )
+                        .round_to_pixels(pixels_per_point);
+                        let shape_loop_inner = Shape::rect_filled(
+                            Rect::from_min_max(min, max),
+                            CornerRadius::default(),
+                            Color32::GREEN.linear_multiply(0.1),
+                        );
+
+                        shapes.push(shape_loop_inner);
+                        shapes.push(Shape::line(
+                            vec![
+                                pos2(
+                                    block_index_to_sreen_x(loop_start_block_index),
+                                    cursor_min_y + margin_top_bottom_px,
+                                ),
+                                pos2(
+                                    block_index_to_sreen_x(loop_start_block_index),
+                                    cursor_min_y + available_size.y - margin_top_bottom_px,
+                                ),
+                            ],
+                            Stroke::new(2.0, Color32::GREEN),
+                        ));
+                        shapes.push(Shape::line(
+                            vec![
+                                pos2(
+                                    block_index_to_sreen_x(loop_end_block_index),
+                                    cursor_min_y + margin_top_bottom_px,
+                                ),
+                                pos2(
+                                    block_index_to_sreen_x(loop_end_block_index),
+                                    cursor_min_y + available_size.y - margin_top_bottom_px,
+                                ),
+                            ],
+                            Stroke::new(2.0, Color32::GREEN),
+                        ));
+                    }
+
                     shapes
                 } else {
                     vec![]
