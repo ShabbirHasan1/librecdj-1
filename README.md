@@ -63,6 +63,8 @@ Make sure you have pipewire/jack installed and a rust compiler.
 - `n m , . /`- => Jump x beats forward
 - `N M < > ?` => Jump x beats backwards
 - `Space` => Switch waveform zoom
+- `-` => Zoom out of Waveform
+- `=` => Zoom in on Waveform
 - `F11` => Toggle fullscreen
 
 To quit the program first press `Esc`, then `q`.

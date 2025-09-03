@@ -112,7 +112,7 @@ impl AudioEngine {
                             stereo_samples,
                             sample_rate,
                         } => {
-                            let waveform = calculate_waveform(stereo_samples, sample_rate, 64);
+                            let waveform = calculate_waveform(stereo_samples, sample_rate);
                             send_job_result
                                 .push(JobResult::Waveform(deck_index, waveform))
                                 .expect("Failed sending job result");

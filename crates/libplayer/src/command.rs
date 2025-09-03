@@ -1,3 +1,4 @@
+use num_derive::NumOps;
 use serde::{Deserialize, Serialize};
 
 use crate::state::PlayerStateMetadata;
@@ -14,18 +15,18 @@ pub enum PlayerCommand {
     BeatSize(BeatSizeKind),
 
     /// Cue the track
-    Cue(CueKind, Option<Unit>),
+    Cue(CueKind, Option<Time>),
     /// Put the player into reverse mode. This will make it play backwards.
     Reverse(bool),
     /// Set slip mode. When turned on this saves the current player state and
     /// when disabled returns to that. You can do cool DJ effects with this.
-    Slip(bool, Option<Unit>),
+    Slip(bool, Option<Time>),
     /// Put into play mode
     Play(
         /// Some(true) for playing, Some(false) for pausing, None for inverting.
         Option<bool>,
         /// Set to some position to play from. None for keeping current position.
-        Option<Unit>,
+        Option<Time>,
     ),
     /// Change the tempo
     Tempo(TempoKind),
@@ -44,10 +45,9 @@ pub enum PlayerCommand {
     SetMarkPlayed(bool),
 }
 
-/// A generic time unit container.
-// TODO: Maybe TimeUnit is a better name?
+/// A generic time container over different units.
 #[derive(Debug, Copy, Clone, Deserialize, Serialize, PartialEq)]
-pub enum Unit {
+pub enum Time {
     /// Time unit in beats.
     Beat(f32),
     /// Time unit in samples.
@@ -56,32 +56,63 @@ pub enum Unit {
     Sample(i64),
     /// Time unit in seconds
     // TODO: Maybe Seconds is a better name?
-    Time(f32),
+    Seconds(f32),
 }
 
-impl Unit {
+#[derive(Debug, Copy, Clone, Deserialize, Serialize, PartialEq, NumOps)]
+pub struct Beat(pub f32);
+
+impl Beat {
+    pub fn into_f32(&self) -> f32 {
+        self.0
+    }
+
+    pub fn into_usize(&self) -> usize {
+        self.0 as usize
+    }
+
+    pub fn into_time(self) -> Time {
+        self.into()
+    }
+}
+
+impl Into<Time> for Beat {
+    fn into(self) -> Time {
+        Time::Beat(self.0)
+    }
+}
+
+impl Time {
     pub fn to_sample(&self, sample_rate: usize, bpm: Option<f32>) -> i64 {
         match self {
-            Unit::Beat(beat) => {
+            Time::Beat(beat) => {
                 let one_beat_in_samples = sample_rate as f32 * 60.0 / bpm.unwrap_or(1.0);
                 (*beat * one_beat_in_samples) as i64
             }
-            Unit::Sample(sample) => *sample,
-            Unit::Time(time) => (*time * sample_rate as f32) as i64,
+            Time::Sample(sample) => *sample,
+            Time::Seconds(time) => (*time * sample_rate as f32) as i64,
         }
     }
 
     pub fn to_beats(&self, sample_rate: usize, bpm: Option<f32>) -> f32 {
         match self {
-            Unit::Beat(beat) => *beat,
-            Unit::Sample(sample) => {
+            Time::Beat(beat) => *beat,
+            Time::Sample(sample) => {
                 let one_beat_in_samples = sample_rate as f32 * 60.0 / bpm.unwrap_or(1.0);
                 *sample as f32 / one_beat_in_samples
             }
-            Unit::Time(time) => {
+            Time::Seconds(time) => {
                 let beats_per_second = bpm.unwrap_or(1.0) / 60.0;
                 time * beats_per_second
             }
+        }
+    }
+
+    pub fn to_seconds(&self, sample_rate: usize, bpm: Option<f32>) -> f32 {
+        match self {
+            Time::Beat(beats) => 60. / bpm.unwrap_or(123.) * beats,
+            Time::Sample(samples) => *samples as f32 * sample_rate as f32,
+            Time::Seconds(seconds) => *seconds,
         }
     }
 }
@@ -89,22 +120,22 @@ impl Unit {
 /// Generic container to specificy an absolute or relative Position.
 #[derive(Debug, Copy, Clone, Deserialize, Serialize, PartialEq)]
 pub enum Position {
-    Absolute(Unit),
-    Relative(Unit),
+    Absolute(Time),
+    Relative(Time),
 }
 
 impl Position {
     pub fn from_absolute_beats(beat: f32) -> Self {
-        Self::Absolute(Unit::Beat(beat))
+        Self::Absolute(Time::Beat(beat))
     }
     pub fn from_relative_beats(beat: f32) -> Self {
-        Self::Relative(Unit::Beat(beat))
+        Self::Relative(Time::Beat(beat))
     }
     pub fn from_absolute_sample(sample: i64) -> Self {
-        Self::Absolute(Unit::Sample(sample))
+        Self::Absolute(Time::Sample(sample))
     }
     pub fn from_relative_sample(sample: i64) -> Self {
-        Self::Relative(Unit::Sample(sample))
+        Self::Relative(Time::Sample(sample))
     }
 }
 
@@ -194,7 +225,7 @@ implement_to_sign!(to_sign_i64, i64);
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq)]
 pub enum ResizeKind {
     Multiply(f64),
-    Length(Unit),
+    Length(Time),
 }
 impl ResizeKind {
     pub fn double() -> Self {
@@ -214,8 +245,8 @@ pub enum Conditional {
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub enum LoopSize {
-    Absolute { position: Unit, length: Unit },
-    Relative(Unit),
+    Absolute { position: Time, length: Time },
+    Relative(Time),
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -237,7 +268,7 @@ pub enum LoopKind {
     Remove,
 
     /// Move the loop around
-    Move(Unit),
+    Move(Time),
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]

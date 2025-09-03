@@ -6,8 +6,8 @@ use eframe::{
     epaint::{self, TextShape},
 };
 use libbackend::{
-    libplayer::BeatPosition,
-    state::{Deck, WaveformMode},
+    libplayer::{Beat, BeatPosition},
+    state::{Deck, WaveformMode, WaveformState},
 };
 use once_cell::sync::Lazy;
 use tracing::trace;
@@ -19,12 +19,14 @@ use crate::{
     },
     egui_extension::LibreCDJUI,
     gradient::{ColorGradientOptions, Gradient},
+    widgets::waveform::{WaveformBlockCache, WaveformWidget},
 };
 
 pub struct DeckWidget<'a> {
     decks: &'a [Deck; 4],
     positions: &'a [BeatPosition; 5],
-    waveform_mode: &'a WaveformMode,
+    waveform_state: &'a WaveformState,
+    waveform_caches: &'a [WaveformBlockCache; 4],
     selected_deck_index: &'a usize,
 }
 
@@ -46,13 +48,16 @@ impl<'a> DeckWidget<'a> {
     pub fn new(
         decks: &'a [Deck; 4],
         positions: &'a [BeatPosition; 5],
-        waveform_mode: &'a WaveformMode,
+        waveform_state: &'a WaveformState,
+        waveform_caches: &'a [WaveformBlockCache; 4],
+
         selected_deck_index: &'a usize,
     ) -> Self {
         Self {
             decks,
             positions,
-            waveform_mode,
+            waveform_state,
+            waveform_caches,
             selected_deck_index,
         }
     }
@@ -153,206 +158,210 @@ impl<'a> DeckWidget<'a> {
             });
             ui.add_space(WIDTH_INDICATOR);
 
-            const WAVEFORM_MARGIN_TOP_BOTTOM: i8 = 10;
-            Frame::new()
-                .inner_margin(Margin::symmetric(0, WAVEFORM_MARGIN_TOP_BOTTOM))
-                .show(ui, |ui| {
-                    self.render_waveform(ui, deck_index);
-                });
+            ui.container(None, None, |ui| {
+                let deck = &self.decks[deck_index];
+                ui.add(WaveformWidget::new(
+                    &deck.waveform,
+                    self.waveform_state,
+                    deck.player_state.playhead_secs().unwrap_or(0.) as f32,
+                    deck.player_state.initial_bpm(),
+                    &self.waveform_caches[deck_index],
+                    &deck.path,
+                ));
+            });
         });
     }
 
-    pub fn render_waveform(&mut self, ui: &mut egui::Ui, deck_index: usize) {
-        let deck = &self.decks[deck_index];
-        let mode = self.waveform_mode;
-        let waveform_width_px = ui.available_width();
-        let bar_width_px = 1.0;
-        let count_bars = (waveform_width_px / bar_width_px) as usize;
-        let offset_ratio_playhead = 1. / 4.;
+    // pub fn render_waveform(&mut self, ui: &mut egui::Ui, deck_index: usize) {
+    //     let deck = &self.decks[deck_index];
+    //     let mode = self.waveform_mode;
+    //     let waveform_width_px = ui.available_width();
+    //     let bar_width_px = 1.0;
+    //     let count_bars = (waveform_width_px / bar_width_px) as usize;
+    //     let offset_ratio_playhead = 1. / 4.;
 
-        let playhead_samples = deck.player_state.playhead_samples;
+    //     let playhead_samples = deck.player_state.playhead_samples;
 
-        if let Some(waveform) = &deck.waveform {
-            let waveform_len = waveform.bands.len();
+    //     if let Some(waveform) = &deck.waveform {
+    //         let waveform_len = waveform.bands.len();
 
-            let bpm = deck.player_state.initial_bpm().unwrap_or(128.0);
+    //         let bpm = deck.player_state.initial_bpm().unwrap_or(128.0);
 
-            // Size of each waveform chunk
-            let len_waveform_chunk_as_samples: i64 =
-                (waveform.sample_rate as f32 / waveform.window_size as f32 / (bpm / 60.0) / 10.0)
-                    as i64;
+    //         // Size of each waveform chunk
+    //         let len_waveform_chunk_as_samples: i64 =
+    //             (waveform.sample_rate as f32 / waveform.window_size as f32 / (bpm / 60.0) / 10.0)
+    //                 as i64;
 
-            let waveform_playhead_pos = (playhead_samples / waveform.window_size as i64)
-                .div_euclid(len_waveform_chunk_as_samples)
-                * len_waveform_chunk_as_samples;
+    //         let waveform_playhead_pos = (playhead_samples / waveform.window_size as i64)
+    //             .div_euclid(len_waveform_chunk_as_samples)
+    //             * len_waveform_chunk_as_samples;
 
-            let waveform_sums: Vec<[f32; 3]> = match self.waveform_mode {
-                WaveformMode::Zoom => {
-                    // The first position in waveform from which we want to draw
-                    let waveform_start_pos: i64 = waveform_playhead_pos
-                        - ((len_waveform_chunk_as_samples * count_bars as i64) as f32
-                            * offset_ratio_playhead) as i64;
-                    trace!(
-                        "waveform_start_pos={waveform_start_pos} waveform_playhead_pos={waveform_playhead_pos}"
-                    );
+    //         let waveform_sums: Vec<[f32; 3]> = match self.waveform_mode {
+    //             WaveformMode::Zoom => {
+    //                 // The first position in waveform from which we want to draw
+    //                 let waveform_start_pos: i64 = waveform_playhead_pos
+    //                     - ((len_waveform_chunk_as_samples * count_bars as i64) as f32
+    //                         * offset_ratio_playhead) as i64;
+    //                 trace!(
+    //                     "waveform_start_pos={waveform_start_pos} waveform_playhead_pos={waveform_playhead_pos}"
+    //                 );
 
-                    vec![0.0; waveform_width_px as usize]
-                        .iter()
-                        .enumerate()
-                        .map(|(i, _)| {
-                            let mut max_lo: f32 = -70.;
-                            let mut max_mi: f32 = -70.;
-                            let mut max_hi: f32 = -70.;
+    //                 vec![0.0; waveform_width_px as usize]
+    //                     .iter()
+    //                     .enumerate()
+    //                     .map(|(i, _)| {
+    //                         let mut max_lo: f32 = -70.;
+    //                         let mut max_mi: f32 = -70.;
+    //                         let mut max_hi: f32 = -70.;
 
-                            let waveform_sum_pos: i64 = waveform_start_pos + len_waveform_chunk_as_samples * i as i64;
+    //                         let waveform_sum_pos: i64 = waveform_start_pos + len_waveform_chunk_as_samples * i as i64;
 
-                            if i == 0 {
-                                trace!("waveform_sum_pos={waveform_sum_pos} waveform_widht={waveform_width_px} sum_len={len_waveform_chunk_as_samples}");
-                            }
+    //                         if i == 0 {
+    //                             trace!("waveform_sum_pos={waveform_sum_pos} waveform_widht={waveform_width_px} sum_len={len_waveform_chunk_as_samples}");
+    //                         }
 
-                            if waveform_sum_pos >= 0
-                                && waveform_sum_pos < waveform_len as i64 - len_waveform_chunk_as_samples
-                            {
-                                let waveform_sum_pos = waveform_sum_pos as usize;
-                                for c in 0..len_waveform_chunk_as_samples {
-                                    let chunk_bands = waveform.bands[waveform_sum_pos + c as usize];
-                                    max_lo = max_lo.max(chunk_bands[0]);
-                                    max_mi = max_mi.max(chunk_bands[1]);
-                                    max_hi = max_hi.max(chunk_bands[2]);
-                                }
+    //                         if waveform_sum_pos >= 0
+    //                             && waveform_sum_pos < waveform_len as i64 - len_waveform_chunk_as_samples
+    //                         {
+    //                             let waveform_sum_pos = waveform_sum_pos as usize;
+    //                             for c in 0..len_waveform_chunk_as_samples {
+    //                                 let chunk_bands = waveform.bands[waveform_sum_pos + c as usize];
+    //                                 max_lo = max_lo.max(chunk_bands[0]);
+    //                                 max_mi = max_mi.max(chunk_bands[1]);
+    //                                 max_hi = max_hi.max(chunk_bands[2]);
+    //                             }
 
-                            }
-                            [max_lo, max_mi, max_hi]
-                        })
-                        .collect()
-                }
-                WaveformMode::Overview => {
-                    let len_one_bar_in_samples: usize = waveform_len / count_bars;
+    //                         }
+    //                         [max_lo, max_mi, max_hi]
+    //                     })
+    //                     .collect()
+    //             }
+    //             WaveformMode::Overview => {
+    //                 let len_one_bar_in_samples: usize = waveform_len / count_bars;
 
-                    
-                    vec![0.0; count_bars]
-                        .iter()
-                        .enumerate()
-                        .map(|(i, _)| {
-                            let mut max_lo: f32 = -70.;
-                            let mut max_mi: f32 = -70.;
-                            let mut max_hi: f32 = -70.;
+    //                 vec![0.0; count_bars]
+    //                     .iter()
+    //                     .enumerate()
+    //                     .map(|(i, _)| {
+    //                         let mut max_lo: f32 = -70.;
+    //                         let mut max_mi: f32 = -70.;
+    //                         let mut max_hi: f32 = -70.;
 
-                            // // Average x samples to be one bar
-                            let pos_start = len_one_bar_in_samples * i;
-                            let pos_end = len_one_bar_in_samples * (i + 1);
-                            for c in pos_start..pos_end {
-                                let chunk_bands = waveform.bands[c];
+    //                         // // Average x samples to be one bar
+    //                         let pos_start = len_one_bar_in_samples * i;
+    //                         let pos_end = len_one_bar_in_samples * (i + 1);
+    //                         for c in pos_start..pos_end {
+    //                             let chunk_bands = waveform.bands[c];
 
-                                max_lo = max_lo.max(chunk_bands[0]);
-                                max_mi = max_mi.max(chunk_bands[1]);
-                                max_hi = max_hi.max(chunk_bands[2]);
-                            }
+    //                             max_lo = max_lo.max(chunk_bands[0]);
+    //                             max_mi = max_mi.max(chunk_bands[1]);
+    //                             max_hi = max_hi.max(chunk_bands[2]);
+    //                         }
 
-                            [max_lo, max_mi, max_hi]
-                        })
-                        .collect()
-                }
-            };
+    //                         [max_lo, max_mi, max_hi]
+    //                     })
+    //                     .collect()
+    //             }
+    //         };
 
-            let mut shapes: Vec<Shape> = vec![];
+    //         let mut shapes: Vec<Shape> = vec![];
 
-            let gradient_lows = Gradient::with_options(&ColorGradientOptions::StartEnd {
-                start: *COLOR_WAVEFORM_BLANK,
-                end: *COLOR_WAVEFORM_LOW,
-                steps: 128,
-            });
-            let gradient_mids = Gradient::with_options(&ColorGradientOptions::StartEnd {
-                start: *COLOR_WAVEFORM_BLANK,
-                end: *COLOR_WAVEFORM_MID,
-                steps: 128,
-            });
-            let gradient_highs = Gradient::with_options(&ColorGradientOptions::StartEnd {
-                start: *COLOR_WAVEFORM_BLANK,
-                end: *COLOR_WAVEFORM_HIGH,
-                steps: 128,
-            });
-            for (x, bands) in waveform_sums.iter().enumerate() {
-                for y in 0..3 {
-                    let band_loudness = bands[2 - y];
-                    let band_loudness_linear_gain = 10.0_f32.powf(band_loudness / 20.0);
-                    // let band_loudness_log_gain = band_loudness_linear_gain.powf(2.0);
-                    let band_ratio = band_loudness_linear_gain;
+    //         let gradient_lows = Gradient::with_options(&ColorGradientOptions::StartEnd {
+    //             start: *COLOR_WAVEFORM_BLANK,
+    //             end: *COLOR_WAVEFORM_LOW,
+    //             steps: 128,
+    //         });
+    //         let gradient_mids = Gradient::with_options(&ColorGradientOptions::StartEnd {
+    //             start: *COLOR_WAVEFORM_BLANK,
+    //             end: *COLOR_WAVEFORM_MID,
+    //             steps: 128,
+    //         });
+    //         let gradient_highs = Gradient::with_options(&ColorGradientOptions::StartEnd {
+    //             start: *COLOR_WAVEFORM_BLANK,
+    //             end: *COLOR_WAVEFORM_HIGH,
+    //             steps: 128,
+    //         });
+    //         for (x, bands) in waveform_sums.iter().enumerate() {
+    //             for y in 0..3 {
+    //                 let band_loudness = bands[2 - y];
+    //                 let band_loudness_linear_gain = 10.0_f32.powf(band_loudness / 20.0);
+    //                 // let band_loudness_log_gain = band_loudness_linear_gain.powf(2.0);
+    //                 let band_ratio = band_loudness_linear_gain;
 
-                    let color = {
-                        // let ratio = (1. / 127.) * (127. - b as f32);
-                        let ratio = band_ratio;
+    //                 let color = {
+    //                     // let ratio = (1. / 127.) * (127. - b as f32);
+    //                     let ratio = band_ratio;
 
-                        if y == 0 {
-                            // Highs
-                            let color = gradient_highs.lookup_color(ratio);
-                            Some(color)
-                        } else if y == 1 {
-                            // Mids
-                            let color = gradient_mids.lookup_color(ratio);
-                            Some(color)
-                        } else {
-                            // Lows
-                            let color = gradient_lows.lookup_color(ratio);
-                            Some(color)
-                        }
-                    };
+    //                     if y == 0 {
+    //                         // Highs
+    //                         let color = gradient_highs.lookup_color(ratio);
+    //                         Some(color)
+    //                     } else if y == 1 {
+    //                         // Mids
+    //                         let color = gradient_mids.lookup_color(ratio);
+    //                         Some(color)
+    //                     } else {
+    //                         // Lows
+    //                         let color = gradient_lows.lookup_color(ratio);
+    //                         Some(color)
+    //                     }
+    //                 };
 
-                    let bar_height = ui.available_height() / 3.0;
+    //                 let bar_height = ui.available_height() / 3.0;
 
-                    if let Some(color) = color {
-                        let min = Pos2::new(
-                            ui.cursor().min.x + (x as f32 * bar_width_px),
-                            ui.cursor().min.y + (y as f32 * bar_height),
-                        );
-                        let max = Pos2::new(
-                            ui.cursor().min.x + ((x + 1) as f32 * bar_width_px),
-                            ui.cursor().min.y + ((y + 1) as f32 * bar_height),
-                        );
-                        shapes.push(Shape::rect_filled(
-                            Rect::from_min_max(min, max),
-                            CornerRadius::default(),
-                            color,
-                        ))
-                    }
-                }
-            }
-            ui.painter().add(shapes);
-        }
+    //                 if let Some(color) = color {
+    //                     let min = Pos2::new(
+    //                         ui.cursor().min.x + (x as f32 * bar_width_px),
+    //                         ui.cursor().min.y + (y as f32 * bar_height),
+    //                     );
+    //                     let max = Pos2::new(
+    //                         ui.cursor().min.x + ((x + 1) as f32 * bar_width_px),
+    //                         ui.cursor().min.y + ((y + 1) as f32 * bar_height),
+    //                     );
+    //                     shapes.push(Shape::rect_filled(
+    //                         Rect::from_min_max(min, max),
+    //                         CornerRadius::default(),
+    //                         color,
+    //                     ))
+    //                 }
+    //             }
+    //         }
+    //         ui.painter().add(shapes);
+    //     }
 
-        // X Position of the playhead on the screen
-        let playhead_x: Option<f32> = if deck.waveform.is_some() && *mode == WaveformMode::Overview
-        {
-            Some(if let Some(file_info) = deck.player_state.file_info {
-                if playhead_samples >= file_info.count_samples as i64 {
-                    waveform_width_px
-                } else if playhead_samples == 0 {
-                    -1.0
-                } else if playhead_samples < 0 {
-                    -2.0
-                } else {
-                    (playhead_samples as f32 / file_info.count_samples as f32) * waveform_width_px
-                }
-            } else {
-                -1.0
-            })
-        } else if *mode == WaveformMode::Overview {
-            None
-        } else {
-            Some(waveform_width_px * offset_ratio_playhead)
-        };
+    //     // X Position of the playhead on the screen
+    //     let playhead_x: Option<f32> = if deck.waveform.is_some() && *mode == WaveformMode::Overview
+    //     {
+    //         Some(if let Some(file_info) = deck.player_state.file_info {
+    //             if playhead_samples >= file_info.count_samples as i64 {
+    //                 waveform_width_px
+    //             } else if playhead_samples == 0 {
+    //                 -1.0
+    //             } else if playhead_samples < 0 {
+    //                 -2.0
+    //             } else {
+    //                 (playhead_samples as f32 / file_info.count_samples as f32) * waveform_width_px
+    //             }
+    //         } else {
+    //             -1.0
+    //         })
+    //     } else if *mode == WaveformMode::Overview {
+    //         None
+    //     } else {
+    //         Some(waveform_width_px * offset_ratio_playhead)
+    //     };
 
-        // Draw Playhead
-        if let Some(playhead_x) = playhead_x {
-            let playheader_x_width = 1.0;
-            ui.painter().vline(
-                ui.cursor().min.x + playhead_x,
-                ui.cursor().min.y + PLAYHEAD_MARGIN_TOP_BOTTOM
-                    ..=ui.cursor().min.y + ui.available_height() - PLAYHEAD_MARGIN_TOP_BOTTOM,
-                Stroke::new(playheader_x_width, Color32::BLACK),
-            );
-        }
-    }
+    //     // Draw Playhead
+    //     if let Some(playhead_x) = playhead_x {
+    //         let playheader_x_width = 1.0;
+    //         ui.painter().vline(
+    //             ui.cursor().min.x + playhead_x,
+    //             ui.cursor().min.y + PLAYHEAD_MARGIN_TOP_BOTTOM
+    //                 ..=ui.cursor().min.y + ui.available_height() - PLAYHEAD_MARGIN_TOP_BOTTOM,
+    //             Stroke::new(playheader_x_width, Color32::BLACK),
+    //         );
+    //     }
+    // }
 }
 
 impl egui::Widget for DeckWidget<'_> {

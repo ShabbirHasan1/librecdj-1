@@ -2,7 +2,7 @@ use num_traits::Float;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    backend::BackendCommand,
+    backend::{BackendCommand, WaveformSpan},
     keyboardbindings::{
         Deck,
         Expr::{self, Command, IfPress, IfPressOrRepeat, IfRelease},
@@ -10,7 +10,7 @@ use crate::{
     },
     libplayer::{
         Conditional::*, CueKind, Direction, LoopKind::*, LoopSize, NudgeKind, PlayerCommand::*,
-        Position::*, TempoKind, Unit::*,
+        Position::*, TempoKind, Time::*,
     },
     library::{LibraryCommand, MarkPlayedKind},
 };
@@ -26,19 +26,13 @@ pub enum Action {
     All(DeckAction),
     Deck(Deck, DeckAction),
     Library(LibraryCommand),
-    ToggleWaveformZoom,
+    Waveform(WaveformAction),
     ToggleFullScreen,
 }
 
 impl Action {
     pub fn into_expr(self) -> Vec<Expr> {
         match self {
-            Action::ToggleWaveformZoom => vec![IfPress(
-                Command(KeyboardMappingCommand::Backend(
-                    BackendCommand::WaveformMode(None),
-                ))
-                .into(),
-            )],
             Action::Selected(a) => a.into_expr(Deck::Selected),
             Action::All(a) => a.into_expr(Deck::All),
             Action::Deck(deck, a) => a.into_expr(deck),
@@ -48,8 +42,37 @@ impl Action {
             Action::ToggleFullScreen => vec![IfPressOrRepeat(Box::new(Expr::Command(
                 KeyboardMappingCommand::Backend(BackendCommand::FullScreen(None)),
             )))],
+            Action::Waveform(waveform_action) => match waveform_action {
+                WaveformAction::DoubleZoom => vec![IfPress(
+                    Command(KeyboardMappingCommand::Backend(
+                        BackendCommand::WaveformSpan(WaveformSpan::Double),
+                    ))
+                    .into(),
+                )],
+                WaveformAction::HalveZoom => vec![IfPress(
+                    Command(KeyboardMappingCommand::Backend(
+                        BackendCommand::WaveformSpan(WaveformSpan::Halve),
+                    ))
+                    .into(),
+                )],
+                WaveformAction::ResetZoom => todo!(),
+                WaveformAction::ToggleMode => vec![IfPress(
+                    Command(KeyboardMappingCommand::Backend(
+                        BackendCommand::WaveformMode(None),
+                    ))
+                    .into(),
+                )],
+            },
         }
     }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub enum WaveformAction {
+    DoubleZoom,
+    HalveZoom,
+    ResetZoom,
+    ToggleMode,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]

@@ -2,12 +2,16 @@ pub mod popups;
 pub mod virtual_list;
 
 use libmetadata::Metadata;
-use libplayer::{BeatPosition, LoopKind, PlayerState};
+use libplayer::{Beat, BeatPosition, LoopKind, PlayerState, Time};
 use libwaveform::Waveform;
 pub use popups::*;
 use serde::{Deserialize, Serialize};
 
 use crate::library::LibraryState;
+
+pub const DEFAULT_WAVEFORM_SPAN_BEATS: f32 = 24.;
+pub const MIN_WAVEFORM_SPAN_BEATS: f32 = 4.;
+pub const MAX_WAVEFORM_SPAN_BEATS: f32 = 128.;
 
 #[derive(PartialEq, Default, Debug, Copy, Clone, Deserialize, Serialize)]
 pub enum WaveformMode {
@@ -21,6 +25,21 @@ impl WaveformMode {
         match self {
             WaveformMode::Zoom => WaveformMode::Overview,
             WaveformMode::Overview => WaveformMode::Zoom,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct WaveformState {
+    pub mode: WaveformMode,
+    pub span_size_beats: Beat,
+}
+
+impl Default for WaveformState {
+    fn default() -> Self {
+        Self {
+            mode: Default::default(),
+            span_size_beats: Beat(DEFAULT_WAVEFORM_SPAN_BEATS),
         }
     }
 }
@@ -40,7 +59,7 @@ pub struct State {
     pub beat: [BeatState; 5],
     pub positions: [BeatPosition; 5],
     pub popup: Option<PopupState>,
-    pub waveform_mode: WaveformMode,
+    pub waveform_state: WaveformState,
 }
 
 impl State {
@@ -74,7 +93,7 @@ impl Default for State {
             beat: [BeatState::default(); 5],
             positions: [BeatPosition::default(); 5],
             popup: None,
-            waveform_mode: WaveformMode::default(),
+            waveform_state: WaveformState::default(),
         }
     }
 }

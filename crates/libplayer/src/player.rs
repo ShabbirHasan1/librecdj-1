@@ -5,7 +5,7 @@ use tracing::{Level, span};
 
 use crate::{
     BeatSizeKind, Conditional, CueKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, PlayerEvent,
-    ResizeKind, Unit,
+    ResizeKind, Time,
     command::{Direction, Position, TempoKind},
     queue::Queue,
     ramping::Ramping,
@@ -1078,7 +1078,7 @@ impl Player {
                     direction,
                     with_loop,
                 } => {
-                    let jump_beats = Unit::Beat(self.state.beat_size * direction.to_sign_f32());
+                    let jump_beats = Time::Beat(self.state.beat_size * direction.to_sign_f32());
                     if self.state.looping.is_some() && with_loop {
                         self.apply_command(PlayerCommand::Loop(LoopKind::Move(jump_beats)))
                     } else {
@@ -1106,7 +1106,7 @@ impl Player {
                     }
                 }
                 BeatSizeKind::SetLoop(direction) => {
-                    let length = Unit::Beat(self.state.beat_size);
+                    let length = Time::Beat(self.state.beat_size);
                     self.apply_command(PlayerCommand::Loop(LoopKind::Set(
                         Conditional::Enable,
                         LoopSize::Relative(length),
@@ -1161,7 +1161,7 @@ impl Player {
 #[allow(clippy::expect_used)]
 #[cfg(test)]
 mod test {
-    use crate::{Conditional, LoopKind, LoopSize, Player, PlayerCommand, Position, Unit};
+    use crate::{Conditional, LoopKind, LoopSize, Player, PlayerCommand, Position, Time};
 
     use test_log::test;
     use wavegen::{PeriodicFunction, wf};
@@ -1244,7 +1244,7 @@ mod test {
         player.apply_command(PlayerCommand::Play(Some(true), None));
         player.apply_command(PlayerCommand::Loop(LoopKind::Set(
             Conditional::Enable,
-            LoopSize::Relative(Unit::Sample((BUFFER_SIZE * 3) as i64)),
+            LoopSize::Relative(Time::Sample((BUFFER_SIZE * 3) as i64)),
         )));
 
         player
@@ -1336,7 +1336,7 @@ mod test {
         player.apply_command(PlayerCommand::Play(Some(true), None));
 
         tracing::debug!("Seek to sample 420");
-        player.apply_command(PlayerCommand::Seek(Position::Absolute(Unit::Sample(420))));
+        player.apply_command(PlayerCommand::Seek(Position::Absolute(Time::Sample(420))));
         assert_eq!(player.state.playhead_samples, 420);
 
         println!(" ");

@@ -3,7 +3,7 @@ use crate::{
         midi_mapping::SendMidi, Midi, MidiMapping
     }
 };
-use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, Conditional, CueKind, Direction, JogWheelKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, Position::Relative, ResizeKind, Unit};
+use libplayer::{BeatSizeKind::{self, Jump, SetLoop}, Conditional, CueKind, Direction, JogWheelKind, LoopKind, LoopSize, NudgeKind, PlayerCommand, Position::Relative, ResizeKind, Time};
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::FromPrimitive;
 
@@ -193,7 +193,7 @@ impl MidiMapping for DenonSC2000 {
                 audio_engine.command(AudioEngineCommand::Deck {
                     index: self.active_deck,
                     time,
-                    command: PlayerCommand::Seek(Relative(Unit::Beat((self.jog_search_accum / INTENSITY) as f32)))});
+                    command: PlayerCommand::Seek(Relative(Time::Beat((self.jog_search_accum / INTENSITY) as f32)))});
                 self.jog_search_accum = 0;
             }
             // Jogwheel tick
@@ -297,7 +297,7 @@ impl MidiMapping for DenonSC2000 {
                     audio_engine.command(AudioEngineCommand::Deck {
                         index: self.active_deck,
                         time,
-                        command: PlayerCommand::Seek(Relative(Unit::Beat(direction.to_single_beat_f32())))});
+                        command: PlayerCommand::Seek(Relative(Time::Beat(direction.to_single_beat_f32())))});
                 } else {
                     audio_engine.command(AudioEngineCommand::Deck {
                         index: self.active_deck,
@@ -352,7 +352,7 @@ impl MidiMapping for DenonSC2000 {
                     MidiNote::HotCue4 | MidiNote::HotCue8 => LOOP_SIZES[3],
                     _ => unreachable!()
                 };
-                let loop_size = Unit::Beat(loop_size);
+                let loop_size = Time::Beat(loop_size);
                 let loop_align = Direction::from_is_backward(self.shift_pressed);
                 audio_engine.command(AudioEngineCommand::Deck {
                     index: self.active_deck,
