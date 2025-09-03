@@ -151,12 +151,14 @@ impl eframe::App for App {
                             &self.backend.state.selected_deck_index,
                         ));
                     });
-                    ui.container(None, None, |ui| {
-                        ui.add(LibraryWidget::new(&self.backend));
-                    });
+                    if ui.available_height() > 100. {
+                        ui.container(None, None, |ui| {
+                            ui.add(LibraryWidget::new(&self.backend));
+                        });
 
-                    if let Some(popup_state) = &mut self.backend.state.popup {
-                        ui.add(Popup::new(popup_state));
+                        if let Some(popup_state) = &mut self.backend.state.popup {
+                            ui.add(Popup::new(popup_state));
+                        }
                     }
 
                     ctx.request_repaint();
