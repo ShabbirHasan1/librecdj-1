@@ -7,14 +7,14 @@
 <div align="center">
   <h1>LibreCDJ</h1>
   <h4>A 4 Deck DJ Software for Linux in the making</h4>
-
-
-<img height="500px" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screenshot-1.png" alt="Screenshot of the gui"/>
+ 
+  <img width="75%" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screenshot-1.png" alt="Screenshot of the gui"/>
   <br>
-Current screen design for future gui version:<br>
-<img height="500px" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screen-design.svg" alt="Screenshot of the gui"/>
-  <br>
-</div>
+    <img style="float: left;" width="30%" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screenshot-2.png" alt="Screenshot of the gui"/>
+    <img style="float: left;" width="30%" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screenshot-3.png" alt="Screenshot of the gui"/>
+    <img style="float: left;" width="30%" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screenshot-4.png" alt="Screenshot of the gui"/>
+  
+</div>  
 
 
 ## Goals
@@ -78,3 +78,9 @@ questions feel free to ask.
 
 ## Architecture
 ![](https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/architecture.svg)
+
+## Screen Design for future GUI
+
+<div align="center">
+  <img height="500px" width="auto" src="https://codeberg.org/obsoleszenz/librecdj/raw/branch/main/assets/screen-design.svg" alt="Screenshot of the gui"/>
+</div>
