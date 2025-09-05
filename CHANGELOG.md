@@ -1,6 +1,7 @@
 # CHANGELOG
 
 ## Unreleased
+## v0.6.0 -- 05.09.2025
 
 ### General
 - 🖼 Display cover images 
@@ -12,7 +13,6 @@
 - fix panic if window is relatively small
 
 ### libbackend
-- library: Fix marking path="" as played if no track is playing for a 1 minute
 - library: refactor initialization of library & history paths, improve user facing error message
 - keybindings: Make toggle fullscreen mappable and add to default keyboard mappings
 - keybindings: Fix changing tempo only of selected deck
