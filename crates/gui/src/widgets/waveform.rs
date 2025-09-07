@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::{
+    cell::LazyCell,
+    sync::{Arc, Mutex},
+};
 
 use eframe::{
     egui::{Color32, CornerRadius, Rect, Shape, Stroke, Ui, Widget, pos2},
@@ -23,6 +26,28 @@ use crate::{
 const STROKE_WIDTH: f32 = 1.0;
 const PLAYHEAD_MARGIN_LEFT: Beat = Beat(4.0);
 const PLAYHEAD_MARGIN_RIGHT: Beat = PLAYHEAD_MARGIN_LEFT;
+
+const GRADIENT_LOW: LazyCell<Gradient<Color32>> = LazyCell::new(|| {
+    Gradient::with_options(&ColorGradientOptions::StartEnd {
+        start: *COLOR_WAVEFORM_BLANK,
+        end: *COLOR_WAVEFORM_LOW,
+        steps: 128,
+    })
+});
+const GRADIENT_MID: LazyCell<Gradient<Color32>> = LazyCell::new(|| {
+    Gradient::with_options(&ColorGradientOptions::StartEnd {
+        start: *COLOR_WAVEFORM_BLANK,
+        end: *COLOR_WAVEFORM_MID,
+        steps: 128,
+    })
+});
+const GRADIENT_HIGH: LazyCell<Gradient<Color32>> = LazyCell::new(|| {
+    Gradient::with_options(&ColorGradientOptions::StartEnd {
+        start: *COLOR_WAVEFORM_BLANK,
+        end: *COLOR_WAVEFORM_HIGH,
+        steps: 128,
+    })
+});
 
 #[derive(Debug, Clone)]
 pub struct WaveformBlockCache {
@@ -85,23 +110,6 @@ impl<'a> Widget for WaveformWidget<'a> {
         let cursor_min_y = ui.cursor().min.y;
         let pixels_per_point = ui.pixels_per_point();
 
-        // TODO: Make gradients Lazy statics
-        let gradient_lows = Gradient::with_options(&ColorGradientOptions::StartEnd {
-            start: *COLOR_WAVEFORM_BLANK,
-            end: *COLOR_WAVEFORM_LOW,
-            steps: 128,
-        });
-        let gradient_mids = Gradient::with_options(&ColorGradientOptions::StartEnd {
-            start: *COLOR_WAVEFORM_BLANK,
-            end: *COLOR_WAVEFORM_MID,
-            steps: 128,
-        });
-        let gradient_highs = Gradient::with_options(&ColorGradientOptions::StartEnd {
-            start: *COLOR_WAVEFORM_BLANK,
-            end: *COLOR_WAVEFORM_HIGH,
-            steps: 128,
-        });
-
         let playhead_x: f32;
         let margin_top_bottom_px = available_size.y / 16.;
 
@@ -140,9 +148,9 @@ impl<'a> Widget for WaveformWidget<'a> {
                     Rect::from_min_max(min, max).round_to_pixels(pixels_per_point),
                     CornerRadius::default(),
                     match band {
-                        Band::Low => gradient_lows.lookup_color(loudness_linear),
-                        Band::Mid => gradient_mids.lookup_color(loudness_linear),
-                        Band::High => gradient_highs.lookup_color(loudness_linear),
+                        Band::Low => GRADIENT_LOW.lookup_color(loudness_linear),
+                        Band::Mid => GRADIENT_MID.lookup_color(loudness_linear),
+                        Band::High => GRADIENT_HIGH.lookup_color(loudness_linear),
                     },
                 )
             };
