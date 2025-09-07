@@ -24,8 +24,8 @@ use crate::{
 };
 
 const STROKE_WIDTH: f32 = 1.0;
-const PLAYHEAD_MARGIN_LEFT: Beat = Beat(4.0);
-const PLAYHEAD_MARGIN_RIGHT: Beat = PLAYHEAD_MARGIN_LEFT;
+const PLAYHEAD_MARGIN_LEFT: Beat = Beat(8.0);
+const PLAYHEAD_MARGIN_RIGHT: Beat = Beat(0.);
 
 const GRADIENT_LOW: LazyCell<Gradient<Color32>> = LazyCell::new(|| {
     Gradient::with_options(&ColorGradientOptions::StartEnd {
@@ -227,7 +227,8 @@ impl<'a> Widget for WaveformWidget<'a> {
                         / blocks_per_beat as f32,
                 };
 
-                let playhead_margin_left: Beat = PLAYHEAD_MARGIN_LEFT;
+                let playhead_margin_left: Beat =
+                    Beat((self.waveform_state.span_size_beats.into_f32() / 2.).floor());
                 let playhead_span: Beat = self.waveform_state.span_size_beats;
                 let playhead_margin_right: Beat = PLAYHEAD_MARGIN_RIGHT;
 

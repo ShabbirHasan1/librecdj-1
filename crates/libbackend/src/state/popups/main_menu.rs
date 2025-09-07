@@ -25,6 +25,10 @@ impl PopupTrait for MainMenuState {
                     backend.state.popup = PopupState::open_add_to_playlist();
                     return PopupResult::Close;
                 }
+                LCDJKeyCombination::Single(crate::keyboardbindings::LCDJKeyCode::Char('n')) => {
+                    backend.state.popup = PopupState::open_new_playlist();
+                    return PopupResult::Close;
+                }
                 LCDJKeyCombination::Single(crate::keyboardbindings::LCDJKeyCode::Char('d')) => {
                     if let Some((selected, LibraryItem::File(LibraryItemFile { name, .. }))) =
                         backend.state.library.selected()

@@ -4,6 +4,7 @@ pub mod edit_metadata;
 pub mod jump_to_secion;
 pub mod main_menu;
 pub mod move_to_section;
+pub mod new_playlist;
 
 use std::{
     cell::RefCell,
@@ -25,6 +26,7 @@ use crate::{
     backend::Backend,
     keyboardbindings::key_event::LCDJKeyEvent,
     library::{LibraryItem, M3USections},
+    state::{TextInput, new_playlist::NewPlaylistState},
 };
 
 use super::{Playlist, virtual_list::VirtualList};
@@ -37,6 +39,7 @@ pub enum PopupState {
     MoveToM3USection(MoveToSectionState),
     JumpToM3USection(JumpToSectionState),
     EditMetadata(EditMetadataState),
+    NewPlaylist(NewPlaylistState),
 }
 
 impl PopupState {
@@ -117,6 +120,12 @@ impl PopupState {
     pub fn open_edit_metadata(file_path: &str) -> Option<Self> {
         Some(Self::EditMetadata(EditMetadataState::new(file_path)))
     }
+
+    pub fn open_new_playlist() -> Option<Self> {
+        Some(Self::NewPlaylist(NewPlaylistState {
+            path: TextInput::new("".to_string()),
+        }))
+    }
 }
 
 impl PopupTrait for PopupState {
@@ -128,6 +137,7 @@ impl PopupTrait for PopupState {
             PopupState::AddToPlaylist(atp) => atp.on_interaction(backend, event),
             PopupState::MoveToM3USection(mtms) => mtms.on_interaction(backend, event),
             PopupState::EditMetadata(ems) => ems.on_interaction(backend, event),
+            PopupState::NewPlaylist(nps) => nps.on_interaction(backend, event),
         }
     }
 }

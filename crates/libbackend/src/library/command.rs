@@ -31,6 +31,9 @@ pub enum LibraryCommand {
         metadata: Metadata,
     },
     MarkPlayed(MarkPlayedKind, Option<bool>),
+    NewPlaylist {
+        file: String,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]

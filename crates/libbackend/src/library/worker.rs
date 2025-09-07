@@ -337,6 +337,9 @@ impl LibraryWorker {
                     .send(LibraryEvent::SetMarkPlayed(path, is_played))
                     .expect("Failed sending library event");
             }
+            LibraryCommand::NewPlaylist { file } => {
+                todo!()
+            }
         }
         let current_state = self.state.clone();
         self.state_tx
