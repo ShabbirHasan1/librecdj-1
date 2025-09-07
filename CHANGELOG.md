@@ -1,6 +1,14 @@
 # CHANGELOG
 
 ## Unreleased
+
+### General
+- Improve loop visualization
+
+### Gui
+- Turn waveform gradients into const `LazyCell`
+
+
 ## v0.6.0 -- 05.09.2025
 
 ### General
