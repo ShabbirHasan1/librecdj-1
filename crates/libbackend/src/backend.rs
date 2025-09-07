@@ -7,7 +7,7 @@ use std::{
     env,
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
@@ -17,6 +17,7 @@ use std::{
 use crate::{
     audio_engine::{AudioEngineCommand, AudioEngineToGUIMessage},
     command::Command,
+    configuration::Configuration,
     error::BackendError,
     keyboardbindings::{
         Deck, KeyboardBindings, LCDJKeyCode, LCDJKeyCombination, key_event::LCDJKeyEvent,
@@ -82,6 +83,8 @@ pub struct Backend {
     pub keyboard_bindings: KeyboardBindings,
 
     pub event_queue: VecDeque<BackendEvent>,
+
+    pub configuration: Arc<Mutex<Configuration>>,
 }
 
 impl Backend {
@@ -140,11 +143,7 @@ impl Backend {
             KeyboardBindings::default()
         };
 
-        let library_path = env::var("LIBRARY")
-            .map(PathBuf::from)
-            .map_err(|_| BackendError::LibraryEnvironmentVariableNotSet)?;
-
-        let history_path = env::var("HISTORY").ok().map(PathBuf::from);
+        let configuration = Arc::new(Mutex::new(Configuration::new_from_env()?));
 
         Ok(Self {
             stop,
@@ -154,9 +153,10 @@ impl Backend {
             from_audio_mpsc_rx,
             from_audio_mpsc_tx,
             state: State::default(),
-            library: Library::new(library_path, history_path),
+            library: Library::new(configuration.clone()),
             keyboard_bindings,
             event_queue: VecDeque::new(),
+            configuration,
         })
     }
 

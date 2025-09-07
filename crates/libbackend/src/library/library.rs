@@ -1,3 +1,5 @@
+use crate::configuration::Configuration;
+
 use super::{
     command::LibraryCommand, event::LibraryEvent, state::LibraryState, worker::LibraryWorker,
 };
@@ -5,7 +7,7 @@ use std::{
     env,
     path::PathBuf,
     sync::{
-        Arc, RwLock,
+        Arc, Mutex, RwLock,
         atomic::{AtomicU16, Ordering},
     },
 };
@@ -34,31 +36,36 @@ pub struct Library {
 
 impl Library {
     #[allow(clippy::new_without_default)]
-    pub fn new(library_path: PathBuf, history_path: Option<PathBuf>) -> Self {
+    pub fn new(configuration: Arc<Mutex<Configuration>>) -> Self {
         let (action_tx, action_rx) = channel::bounded(2);
         let (state_tx, state_rx) = channel::bounded(2);
         let (send_event, recv_event) = channel::bounded(64);
 
         let ui_height = Arc::new(RwLock::new(AtomicUIHeight::new()));
-        let history_playlist_path = history_path.map(|p| {
-            let date = chrono::Local::now().format("%d-%m-%Y_%H-%M");
-            let filename = format!("librecdj-history_{date}.m3u");
-            let history_playlist_path = PathBuf::from(p).join(filename);
-            info!(
-                "Saving history to {}",
-                history_playlist_path.to_string_lossy()
-            );
+        let history_playlist_path = configuration
+            .lock()
+            .unwrap()
+            .playlist_path
+            .as_ref()
+            .map(|p| {
+                let date = chrono::Local::now().format("%d-%m-%Y_%H-%M");
+                let filename = format!("librecdj-history_{date}.m3u");
+                let history_playlist_path = PathBuf::from(p).join(filename);
+                info!(
+                    "Saving history to {}",
+                    history_playlist_path.to_string_lossy()
+                );
 
-            history_playlist_path
-        });
+                history_playlist_path.to_owned()
+            });
 
         LibraryWorker::new(
-            library_path,
             history_playlist_path,
             state_tx,
             action_rx,
             send_event,
             ui_height.clone(),
+            configuration,
         )
         .spawn();
 

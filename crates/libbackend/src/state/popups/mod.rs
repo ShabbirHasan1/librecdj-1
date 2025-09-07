@@ -11,6 +11,7 @@ use std::{
     collections::HashMap,
     env,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::SystemTime,
 };
 
@@ -24,6 +25,7 @@ pub use move_to_section::MoveToSectionState;
 
 use crate::{
     backend::Backend,
+    configuration::Configuration,
     keyboardbindings::key_event::LCDJKeyEvent,
     library::{LibraryItem, M3USections},
     state::{TextInput, new_playlist::NewPlaylistState},
@@ -43,9 +45,14 @@ pub enum PopupState {
 }
 
 impl PopupState {
-    pub fn load_playlists() -> Vec<Playlist> {
-        let playlist_path =
-            env::var("PLAYLISTS").unwrap_or("/home/k/Musik/Techno/Playlists".to_string());
+    pub fn load_playlists(configuration: Arc<Mutex<Configuration>>) -> Vec<Playlist> {
+        let playlist_path = match configuration.lock().unwrap().playlist_path.to_owned() {
+            Some(playlist_path) => playlist_path,
+            None => {
+                error!("Can't load playlists as PLAYLIST environment variable isn't set.");
+                return vec![];
+            }
+        };
         let path = Path::new(&playlist_path);
         if let Ok(dir_items) = path.read_dir() {
             let mut playlist_items = dir_items
@@ -81,9 +88,9 @@ impl PopupState {
         vec![]
     }
 
-    pub fn open_add_to_playlist() -> Option<Self> {
+    pub fn open_add_to_playlist(configuration: Arc<Mutex<Configuration>>) -> Option<Self> {
         Some(Self::AddToPlaylist(AddToPlaylistState {
-            vlist: VirtualList::new(0, PopupState::load_playlists()),
+            vlist: VirtualList::new(0, PopupState::load_playlists(configuration)),
         }))
     }
 

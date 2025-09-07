@@ -30,7 +30,7 @@ impl PopupTrait for NewPlaylistState {
             }
             LCDJKeyCombination::Single(LCDJKeyCode::Enter) if key.is_press() => {
                 backend.library_command(crate::library::LibraryCommand::NewPlaylist {
-                    file: self.path.value.to_string(),
+                    file: format!("{}.m3u", self.path.value),
                 });
 
                 return PopupResult::Close;

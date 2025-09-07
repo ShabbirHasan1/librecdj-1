@@ -1,5 +1,6 @@
 use libmetadata::{picture::read_picture, read_metadata, write_metadata};
 use std::io::Write;
+use std::sync::Mutex;
 use std::{
     collections::HashMap,
     fs::{File, OpenOptions},
@@ -12,6 +13,7 @@ use path_clean::PathClean;
 
 use crossbeam::channel::{Receiver, Sender};
 
+use crate::configuration::Configuration;
 use crate::library::LibraryItemFile;
 
 use super::{
@@ -27,16 +29,17 @@ pub(crate) struct LibraryWorker {
     state: LibraryState,
     mark_played: HashMap<String, ()>,
     mark_played_playlist_file: Option<PathBuf>,
+    configuration: Arc<Mutex<Configuration>>,
 }
 
 impl LibraryWorker {
     pub fn new(
-        library_path: PathBuf,
         mark_played_playlist_file: Option<PathBuf>,
         state_tx: Sender<LibraryState>,
         command_rx: Receiver<LibraryCommand>,
         send_event: Sender<LibraryEvent>,
         ui_height: Arc<RwLock<AtomicUIHeight>>,
+        configuration: Arc<Mutex<Configuration>>,
     ) -> Self {
         Self {
             state_tx,
@@ -44,11 +47,17 @@ impl LibraryWorker {
             send_event,
             ui_height,
             state: LibraryState {
-                library_path,
+                library_path: configuration
+                    .clone()
+                    .lock()
+                    .unwrap()
+                    .library_path
+                    .to_path_buf(),
                 ..Default::default()
             },
             mark_played: HashMap::new(),
             mark_played_playlist_file,
+            configuration,
         }
     }
 
@@ -338,7 +347,20 @@ impl LibraryWorker {
                     .expect("Failed sending library event");
             }
             LibraryCommand::NewPlaylist { file } => {
-                todo!()
+                let playlist_path = self.configuration.lock().unwrap().playlist_path.to_owned();
+                if let Some(playlist_path) = playlist_path {
+                    let new_playlist_path = playlist_path.join(file);
+                    match File::create_new(&new_playlist_path) {
+                        Ok(_) => {
+                            info!("Create new playlist. path={new_playlist_path:?}");
+                        }
+                        Err(err) => {
+                            error!(
+                                "Failed creating new playlist. path={new_playlist_path:?}. err={err:?}"
+                            );
+                        }
+                    }
+                }
             }
         }
         let current_state = self.state.clone();

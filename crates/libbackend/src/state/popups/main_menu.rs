@@ -22,7 +22,8 @@ impl PopupTrait for MainMenuState {
                     backend.state.screen = Screen::Exit;
                 }
                 LCDJKeyCombination::Single(crate::keyboardbindings::LCDJKeyCode::Char('a')) => {
-                    backend.state.popup = PopupState::open_add_to_playlist();
+                    backend.state.popup =
+                        PopupState::open_add_to_playlist(backend.configuration.clone());
                     return PopupResult::Close;
                 }
                 LCDJKeyCombination::Single(crate::keyboardbindings::LCDJKeyCode::Char('n')) => {
