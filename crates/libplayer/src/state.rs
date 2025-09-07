@@ -38,6 +38,10 @@ impl LoopState {
         playhead_samples >= self.start && playhead_samples <= self.end
     }
 
+    pub fn is_loop_active(&self, playhead_samples: i64) -> bool {
+        self.enabled && playhead_samples <= self.end
+    }
+
     pub fn len_beats(&self, sample_rate: f32, bpm: f32) -> f32 {
         let bpm = Bpm(bpm);
         bpm.calculate_beat_length_from_duration(self.duration_secs(sample_rate))
@@ -158,9 +162,20 @@ impl PlayerState {
     /// Returns true if the playhead is in between the start and end of an enabled loop
     /// Or said otherwise: We are playing and looping
     pub fn is_playhead_inside_enabled_loop(&self) -> bool {
+        if let Some(looping) = self.looping {
+            looping.is_loop_active(self.playhead_samples())
+        } else {
+            false
+        }
+    }
+
+    pub fn is_loop_active(&self) -> bool {
         match self.looping {
             Some(loop_state) => {
-                loop_state.enabled && loop_state.is_playhead_in_loop(self.playhead_samples())
+                loop_state.enabled && {
+                    let playhead_samples = self.playhead_samples();
+                    playhead_samples <= loop_state.end
+                }
             }
             None => false,
         }

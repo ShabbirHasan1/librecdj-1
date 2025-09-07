@@ -13,6 +13,7 @@ use libbackend::{
 use crate::{
     cache::Cache,
     colors::{
+        COLOR_LOOP_ACTIVE, COLOR_LOOP_ACTIVE_LINE, COLOR_LOOP_INACTIVE, COLOR_LOOP_INACTIVE_LINE,
         COLOR_PLAYHEAD, COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH, COLOR_WAVEFORM_LOW,
         COLOR_WAVEFORM_MID,
     },
@@ -146,54 +147,68 @@ impl<'a> Widget for WaveformWidget<'a> {
                 )
             };
 
-        let create_loop_indicator =
-            |loop_start_screen_x: f32, loop_end_screen_x: f32| -> Vec<Shape> {
-                let mut shapes: Vec<Shape> = Vec::with_capacity(3);
-                let min = pos2(loop_start_screen_x, cursor_min_y + margin_top_bottom_px)
-                    .round_to_pixels(pixels_per_point);
-                let max = pos2(
-                    loop_end_screen_x,
-                    cursor_min_y + available_size.y - margin_top_bottom_px,
-                )
+        let create_loop_indicator = |loop_start_screen_x: f32,
+                                     loop_end_screen_x: f32,
+                                     is_loop_active: bool|
+         -> Vec<Shape> {
+            let mut shapes: Vec<Shape> = Vec::with_capacity(3);
+            let min = pos2(loop_start_screen_x, cursor_min_y + margin_top_bottom_px)
                 .round_to_pixels(pixels_per_point);
-                let shape_loop_inner = Shape::rect_filled(
-                    Rect::from_min_max(min, max),
-                    CornerRadius::default(),
-                    Color32::GREEN.linear_multiply(0.1),
-                );
+            let max = pos2(
+                loop_end_screen_x,
+                cursor_min_y + available_size.y - margin_top_bottom_px,
+            )
+            .round_to_pixels(pixels_per_point);
+            let shape_loop_inner = Shape::rect_filled(
+                Rect::from_min_max(min, max),
+                CornerRadius::default(),
+                if is_loop_active {
+                    *COLOR_LOOP_ACTIVE
+                } else {
+                    *COLOR_LOOP_INACTIVE
+                },
+            );
 
-                shapes.push(shape_loop_inner);
-                if loop_start_screen_x > cursor_min_x
-                    && loop_start_screen_x < cursor_min_x + available_size.x
-                {
-                    shapes.push(Shape::line(
-                        vec![
-                            pos2(loop_start_screen_x, cursor_min_y + margin_top_bottom_px),
-                            pos2(
-                                loop_start_screen_x,
-                                cursor_min_y + available_size.y - margin_top_bottom_px,
-                            ),
-                        ],
-                        Stroke::new(2.0, Color32::GREEN),
-                    ));
-                }
+            let stroke_line = Stroke::new(
+                2.0,
+                if is_loop_active {
+                    *COLOR_LOOP_ACTIVE_LINE
+                } else {
+                    *COLOR_LOOP_INACTIVE_LINE
+                },
+            );
+            shapes.push(shape_loop_inner);
+            if loop_start_screen_x > cursor_min_x
+                && loop_start_screen_x < cursor_min_x + available_size.x
+            {
+                shapes.push(Shape::line(
+                    vec![
+                        pos2(loop_start_screen_x, cursor_min_y + margin_top_bottom_px),
+                        pos2(
+                            loop_start_screen_x,
+                            cursor_min_y + available_size.y - margin_top_bottom_px,
+                        ),
+                    ],
+                    stroke_line,
+                ));
+            }
 
-                if loop_end_screen_x > cursor_min_x
-                    && loop_end_screen_x < cursor_min_x + available_size.x
-                {
-                    shapes.push(Shape::line(
-                        vec![
-                            pos2(loop_end_screen_x, cursor_min_y + margin_top_bottom_px),
-                            pos2(
-                                loop_end_screen_x,
-                                cursor_min_y + available_size.y - margin_top_bottom_px,
-                            ),
-                        ],
-                        Stroke::new(2.0, Color32::GREEN),
-                    ));
-                }
-                shapes
-            };
+            if loop_end_screen_x > cursor_min_x
+                && loop_end_screen_x < cursor_min_x + available_size.x
+            {
+                shapes.push(Shape::line(
+                    vec![
+                        pos2(loop_end_screen_x, cursor_min_y + margin_top_bottom_px),
+                        pos2(
+                            loop_end_screen_x,
+                            cursor_min_y + available_size.y - margin_top_bottom_px,
+                        ),
+                    ],
+                    stroke_line,
+                ));
+            }
+            shapes
+        };
 
         let waveform_block_shapes: Vec<Shape> = match self.waveform_state.mode {
             WaveformMode::Zoom => {
@@ -326,9 +341,17 @@ impl<'a> Widget for WaveformWidget<'a> {
                         let loop_start_screen_x = block_index_to_sreen_x(loop_start_block_index);
                         let loop_end_screen_x = block_index_to_sreen_x(loop_end_block_index);
 
+                        let playhead_samples =
+                            (self.playhead_seconds * waveform.sample_rate as f32) as i64;
+                        let is_loop_active = looping.is_loop_active(playhead_samples);
+
                         shapes.extend_from_slice(
-                            create_loop_indicator(loop_start_screen_x, loop_end_screen_x)
-                                .as_slice(),
+                            create_loop_indicator(
+                                loop_start_screen_x,
+                                loop_end_screen_x,
+                                is_loop_active,
+                            )
+                            .as_slice(),
                         );
                     }
 
@@ -432,9 +455,17 @@ impl<'a> Widget for WaveformWidget<'a> {
                         let loop_start_screen_x = block_index_to_screen_x(loop_start_block_index);
                         let loop_end_screen_x = block_index_to_screen_x(loop_end_block_index);
 
+                        let playhead_samples =
+                            (self.playhead_seconds * waveform.sample_rate as f32) as i64;
+                        let is_loop_active = looping.is_loop_active(playhead_samples);
+
                         shapes.extend_from_slice(
-                            create_loop_indicator(loop_start_screen_x, loop_end_screen_x)
-                                .as_slice(),
+                            create_loop_indicator(
+                                loop_start_screen_x,
+                                loop_end_screen_x,
+                                is_loop_active,
+                            )
+                            .as_slice(),
                         );
                     }
                     shapes

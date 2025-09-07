@@ -14,8 +14,9 @@ use tracing::trace;
 
 use crate::{
     colors::{
-        COLOR_TEXT, COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH, COLOR_WAVEFORM_LOW,
-        COLOR_WAVEFORM_MID, deck_color,
+        COLOR_LOOP_ACTIVE, COLOR_LOOP_ACTIVE_LINE, COLOR_LOOP_INACTIVE_LINE, COLOR_TEXT,
+        COLOR_WAVEFORM_BLANK, COLOR_WAVEFORM_HIGH, COLOR_WAVEFORM_LOW, COLOR_WAVEFORM_MID,
+        deck_color,
     },
     egui_extension::LibreCDJUI,
     gradient::{ColorGradientOptions, Gradient},
@@ -214,14 +215,9 @@ pub fn draw_time_and_loop_size(ui: &mut egui::Ui, deck: &Deck) {
     let loop_size = format!(
         "       {}",
         match deck.player_state.loop_length_beat() {
-            None => "Loop: 00 OFF".to_string(),
+            None => "Loop: OFF".to_string(),
             Some(loop_size_beat) => {
-                let enabled = deck.player_state.is_playhead_inside_enabled_loop();
-                format!(
-                    "Loop: {:02} {}",
-                    loop_size_beat,
-                    if enabled { "ON" } else { "OFF" }
-                )
+                format!("Loop: {:02}", loop_size_beat,)
             }
         }
     );
@@ -237,8 +233,8 @@ pub fn draw_time_and_loop_size(ui: &mut egui::Ui, deck: &Deck) {
             Align::Center,
         );
     RichText::new(loop_size)
-        .color(if deck.player_state.is_playhead_inside_enabled_loop() {
-            Color32::RED
+        .color(if deck.player_state.is_loop_active() {
+            *COLOR_LOOP_ACTIVE_LINE
         } else {
             style.visuals.text_color()
         })
