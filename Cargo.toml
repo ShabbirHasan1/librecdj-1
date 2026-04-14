@@ -86,7 +86,7 @@ crossbeam = "0.8.1"
 rtrb = "0.2.2"
 
 # Random generator
-rand = "0.8.5"
+rand = "0.9.3"
 
 
 # Util for relative path
